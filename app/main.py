@@ -1,10 +1,16 @@
 from fastapi import FastAPI
 
+from app.api.routes.config import router as config_router
+from app.api.routes.llm import router as llm_router
+
 app = FastAPI(
     title="JobPilot",
     description="本地智能求职 Agent",
     version="0.1.0",
 )
+
+app.include_router(config_router)
+app.include_router(llm_router)
 
 
 @app.get("/")
