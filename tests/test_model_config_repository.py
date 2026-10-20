@@ -1,0 +1,135 @@
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.database.base import Base
+from app.database.models.model_config import ModelConfig
+from app.repositories.model_config import (
+    get_default_model_config,
+    save_default_model_config,
+)
+
+
+@pytest.fixture
+async def database_session(tmp_path):
+    """
+    每个测试使用独立的临时 SQLite 数据库。
+
+    测试结束后，pytest 会自动清理临时文件，
+    不会影响 data/jobpilot.db。
+    """
+    database_path = tmp_path / "test_jobpilot.db"
+    database_url = (
+        f"sqlite+aiosqlite:///{database_path.resolve().as_posix()}"
+    )
+
+    engine = create_async_engine(database_url)
+    session_factory = async_sessionmaker(
+        bind=engine,
+        expire_on_commit=False,
+    )
+
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+    async with session_factory() as session:
+        yield session
+
+    await engine.dispose()
+
+
+def make_settings(
+    base_url: str = "https://api.example.com/v1",
+    model: str = "test-model",
+):
+    """
+    创建测试专用配置，不读取真实 .env，也不包含真实 API Key。
+    """
+    return SimpleNamespace(
+        llm_base_url=base_url,
+        llm_model=model,
+    )
+
+
+async def test_save_default_model_config_creates_record(database_session):
+    settings = make_settings()
+
+    model_config = await save_default_model_config(
+        database_session,
+        settings,
+    )
+
+    assert model_config.id is not None
+    assert model_config.name == "默认模型"
+    assert model_config.provider == "openai-compatible"
+    assert model_config.base_url == "https://api.example.com/v1"
+    assert model_config.model_name == "test-model"
+    assert model_config.api_key_env_name == "LLM_API_KEY"
+    assert model_config.is_active is True
+
+
+async def test_get_default_model_config_returns_saved_record(
+    database_session,
+):
+    settings = make_settings()
+
+    saved_config = await save_default_model_config(
+        database_session,
+        settings,
+    )
+    loaded_config = await get_default_model_config(database_session)
+
+    assert loaded_config is not None
+    assert loaded_config.id == saved_config.id
+    assert loaded_config.name == "默认模型"
+
+
+async def test_save_default_model_config_does_not_duplicate_record(
+    database_session,
+):
+    settings = make_settings()
+
+    first_config = await save_default_model_config(
+        database_session,
+        settings,
+    )
+    second_config = await save_default_model_config(
+        database_session,
+        settings,
+    )
+
+    result = await database_session.execute(
+        select(func.count()).select_from(ModelConfig)
+    )
+    record_count = result.scalar_one()
+
+    assert record_count == 1
+    assert first_config.id == second_config.id
+
+
+async def test_save_default_model_config_updates_existing_record(
+    database_session,
+):
+    first_settings = make_settings(
+        base_url="https://old.example.com/v1",
+        model="old-model",
+    )
+    updated_settings = make_settings(
+        base_url="https://new.example.com/v1",
+        model="new-model",
+    )
+
+    original_config = await save_default_model_config(
+        database_session,
+        first_settings,
+    )
+    updated_config = await save_default_model_config(
+        database_session,
+        updated_settings,
+    )
+
+    assert updated_config.id == original_config.id
+    assert updated_config.base_url == "https://new.example.com/v1"
+    assert updated_config.model_name == "new-model"
