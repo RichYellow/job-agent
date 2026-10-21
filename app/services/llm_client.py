@@ -15,10 +15,19 @@ class LLMClientError(Exception):
 class OpenAICompatibleClient:
     """调用 OpenAI Chat Completions 兼容接口。"""
 
-    def __init__(self, settings: Settings) -> None:
-        self.base_url = settings.llm_base_url.rstrip("/")
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        base_url: str | None = None,
+        model: str | None = None,
+    ) -> None:
+        selected_base_url = base_url or settings.llm_base_url
+        selected_model = model or settings.llm_model
+
+        self.base_url = selected_base_url.rstrip("/")
         self.api_key = settings.llm_api_key.get_secret_value()
-        self.model = settings.llm_model
+        self.model = selected_model
         self.timeout = settings.llm_timeout_seconds
 
     def _build_endpoint(self) -> str:

@@ -1,5 +1,6 @@
+import json
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
@@ -145,3 +146,61 @@ async def test_update_model_config_rejects_invalid_url(api_client):
     )
 
     assert response.status_code == 422
+
+async def test_llm_api_uses_database_model_config(
+    api_client,
+    monkeypatch,
+    respx_mock,
+):
+    client, session_factory = api_client
+
+    monkeypatch.setenv("LLM_API_KEY", "fake-test-api-key")
+    get_settings.cache_clear()
+
+    async with session_factory() as session:
+        session.add(
+            ModelConfig(
+                name="默认模型",
+                provider="openai-compatible",
+                base_url="https://database.example.com/v1",
+                model_name="database-model",
+                api_key_env_name="LLM_API_KEY",
+                is_active=True,
+            )
+        )
+        await session.commit()
+
+    mocked_request = respx_mock.post(
+        "https://database.example.com/v1/chat/completions"
+    ).mock(
+        return_value=Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": "数据库配置调用成功"
+                        }
+                    }
+                ]
+            },
+        )
+    )
+
+    response = await client.post(
+        "/api/llm/test",
+        json={"message": "测试数据库配置"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "success": True,
+        "model": "database-model",
+        "reply": "数据库配置调用成功",
+    }
+    assert mocked_request.called
+
+    request_body = json.loads(
+        mocked_request.calls[0].request.content
+    )
+    assert request_body["model"] == "database-model"
