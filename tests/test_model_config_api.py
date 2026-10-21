@@ -93,3 +93,55 @@ async def test_get_model_config_returns_404_when_missing(api_client):
     assert response.json() == {
         "detail": "默认模型配置不存在，请先初始化模型配置"
     }
+
+async def test_update_model_config_persists_changes(api_client):
+    client, session_factory = api_client
+
+    async with session_factory() as session:
+        session.add(
+            ModelConfig(
+                name="默认模型",
+                provider="openai-compatible",
+                base_url="https://old.example.com/v1",
+                model_name="old-model",
+                api_key_env_name="LLM_API_KEY",
+                is_active=True,
+            )
+        )
+        await session.commit()
+
+    response = await client.put(
+        "/api/model-config",
+        json={
+            "base_url": "https://new.example.com/v1/",
+            "model_name": " new-model ",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["base_url"] == (
+        "https://new.example.com/v1"
+    )
+    assert response.json()["model_name"] == "new-model"
+
+    get_response = await client.get("/api/model-config")
+
+    assert get_response.status_code == 200
+    assert get_response.json()["base_url"] == (
+        "https://new.example.com/v1"
+    )
+    assert get_response.json()["model_name"] == "new-model"
+
+
+async def test_update_model_config_rejects_invalid_url(api_client):
+    client, _ = api_client
+
+    response = await client.put(
+        "/api/model-config",
+        json={
+            "base_url": "not-a-valid-url",
+            "model_name": "test-model",
+        },
+    )
+
+    assert response.status_code == 422

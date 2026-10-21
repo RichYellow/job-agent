@@ -50,3 +50,23 @@ async def save_default_model_config(
     await session.refresh(model_config)
 
     return model_config
+
+async def update_default_model_config(
+    session: AsyncSession,
+    base_url: str,
+    model_name: str,
+) -> ModelConfig | None:
+    """更新默认模型的接口地址和模型名称。"""
+
+    model_config = await get_default_model_config(session)
+
+    if model_config is None:
+        return None
+
+    model_config.base_url = base_url.rstrip("/")
+    model_config.model_name = model_name.strip()
+
+    await session.commit()
+    await session.refresh(model_config)
+
+    return model_config

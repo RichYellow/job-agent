@@ -1,10 +1,17 @@
-from app.core.config import get_settings
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
+from app.database.models import ModelConfig
 from app.database.session import get_db
-from app.repositories.model_config import get_default_model_config
-from app.schemas.model_config import ModelConfigResponse
+from app.repositories.model_config import (
+    get_default_model_config,
+    update_default_model_config,
+)
+from app.schemas.model_config import (
+    ModelConfigResponse,
+    ModelConfigUpdate,
+)
 
 
 router = APIRouter(
@@ -13,22 +20,14 @@ router = APIRouter(
 )
 
 
-@router.get("", response_model=ModelConfigResponse)
-async def read_model_config(
-    session: AsyncSession = Depends(get_db),
+def build_model_config_response(
+    model_config: ModelConfig,
 ) -> ModelConfigResponse:
-    """Read the default model configuration without returning its API key."""
-
-    model_config = await get_default_model_config(session)
-
-    if model_config is None:
-        raise HTTPException(
-            status_code=404,
-            detail="默认模型配置不存在，请先初始化模型配置",
-        )
+    """Build a safe response without exposing the API key."""
 
     settings = get_settings()
     api_key = settings.llm_api_key.get_secret_value().strip()
+
     api_key_configured = bool(
         api_key and api_key != "your-api-key-here"
     )
@@ -48,3 +47,42 @@ async def read_model_config(
         model_configured=model_configured,
         configured=api_key_configured and model_configured,
     )
+
+
+@router.get("", response_model=ModelConfigResponse)
+async def read_model_config(
+    session: AsyncSession = Depends(get_db),
+) -> ModelConfigResponse:
+    """Read the default model configuration."""
+
+    model_config = await get_default_model_config(session)
+
+    if model_config is None:
+        raise HTTPException(
+            status_code=404,
+            detail="默认模型配置不存在，请先初始化模型配置",
+        )
+
+    return build_model_config_response(model_config)
+
+
+@router.put("", response_model=ModelConfigResponse)
+async def update_model_config(
+    request: ModelConfigUpdate,
+    session: AsyncSession = Depends(get_db),
+) -> ModelConfigResponse:
+    """Update the default model configuration."""
+
+    model_config = await update_default_model_config(
+        session=session,
+        base_url=str(request.base_url),
+        model_name=request.model_name,
+    )
+
+    if model_config is None:
+        raise HTTPException(
+            status_code=404,
+            detail="默认模型配置不存在，请先初始化模型配置",
+        )
+
+    return build_model_config_response(model_config)

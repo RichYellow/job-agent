@@ -1,6 +1,14 @@
-from pydantic import BaseModel
+from pydantic import AnyHttpUrl, BaseModel, Field
 
+class ModelConfigUpdate(BaseModel):
+    """Model configuration fields that users can update."""
 
+    base_url: AnyHttpUrl
+    model_name: str = Field(
+        min_length=1,
+        max_length=200,
+    )
+    
 class ModelConfigResponse(BaseModel):
     """安全返回给客户端的模型配置摘要。"""
 
