@@ -61,7 +61,34 @@ class ResumeCreate(BaseModel):
     raw_text: str | None = None
     is_default: bool = False
 
+class ResumeUpdate(BaseModel):
+    """Fields that can be changed on an existing resume."""
 
+    resume_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+    )
+    full_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+    )
+    phone: str | None = Field(default=None, max_length=50)
+    email: str | None = Field(default=None, max_length=200)
+    location: str | None = Field(default=None, max_length=200)
+    target_position: str | None = Field(
+        default=None,
+        max_length=200,
+    )
+    summary: str | None = None
+    skills: list[str] | None = None
+    education: list[EducationItem] | None = None
+    work_experience: list[WorkExperienceItem] | None = None
+    project_experience: list[ProjectExperienceItem] | None = None
+    raw_text: str | None = None
+    is_default: bool | None = None
+    
 class ResumeResponse(ResumeCreate):
     """Resume data returned by the API."""
 
