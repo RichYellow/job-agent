@@ -6,7 +6,7 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.database.base import Base
-from app.database.models.model_config import ModelConfig  # noqa: F401
+from app.database.models import ModelConfig, Resume  # noqa: F401
 from app.database.session import DATABASE_URL
 
 
