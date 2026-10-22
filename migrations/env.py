@@ -6,7 +6,12 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.database.base import Base
-from app.database.models import Job, ModelConfig, Resume  # noqa: F401
+from app.database.models import (  # noqa: F401
+    Job,
+    JobMatch,
+    ModelConfig,
+    Resume,
+)
 from app.database.session import DATABASE_URL
 
 

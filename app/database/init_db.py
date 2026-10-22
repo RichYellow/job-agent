@@ -2,7 +2,12 @@ from app.database.base import Base
 from app.database.session import engine
 
 # 必须导入模型，SQLAlchemy才能发现对应的数据表。
-from app.database.models import Job, ModelConfig, Resume  # noqa: F401
+from app.database.models import (  # noqa: F401
+    Job,
+    JobMatch,
+    ModelConfig,
+    Resume,
+)
 async def init_database() -> None:
     """创建当前尚不存在的数据表。"""
 
