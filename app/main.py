@@ -3,6 +3,7 @@ from app.api.routes.resume import router as resume_router
 from app.api.routes.config import router as config_router
 from app.api.routes.llm import router as llm_router
 from app.api.routes.model_config import router as model_config_router
+from app.api.routes.job import router as job_router
 
 app = FastAPI(
     title="JobPilot",
@@ -14,6 +15,7 @@ app.include_router(config_router)
 app.include_router(llm_router)
 app.include_router(model_config_router)
 app.include_router(resume_router)
+app.include_router(job_router)
 
 
 @app.get("/")
