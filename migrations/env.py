@@ -11,6 +11,7 @@ from app.database.models import (  # noqa: F401
     JobMatch,
     ModelConfig,
     Resume,
+    JobApplication,
 )
 from app.database.session import DATABASE_URL
 

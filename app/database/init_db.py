@@ -7,6 +7,7 @@ from app.database.models import (  # noqa: F401
     JobMatch,
     ModelConfig,
     Resume,
+    JobApplication,
 )
 async def init_database() -> None:
     """创建当前尚不存在的数据表。"""
