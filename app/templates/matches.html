@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<a
+    class="button button-secondary"
+    href="/ui/resumes"
+>
+    管理简历
+</a>
+
+<a
+    class="button button-primary"
+    href="/ui/jobs"
+>
+    ＋ 导入岗位
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="match-page">
+    <article class="match-builder">
+        <div class="match-builder-heading">
+            <div>
+                <span class="section-label">AI MATCHING</span>
+                <h2>创建简历与岗位匹配分析</h2>
+                <p>
+                    选择目标简历和岗位，AI 将评估匹配度并给出优化建议。
+                </p>
+            </div>
+        </div>
+
+        <form id="match-form">
+            <div class="match-selection-grid">
+                <section class="selection-card">
+                    <div class="selection-card-header">
+                        <div class="selection-step">1</div>
+
+                        <div>
+                            <h3>选择简历</h3>
+                            <p>选择参与分析的求职简历</p>
+                        </div>
+                    </div>
+
+                    <label class="field">
+                        <span>目标简历</span>
+
+                        <select id="match-resume-id" required>
+                            <option value="">
+                                正在读取简历……
+                            </option>
+                        </select>
+                    </label>
+
+                    <a
+                        class="selection-link"
+                        href="/ui/resumes"
+                    >
+                        没有合适的简历？前往新建或编辑
+                        <span>→</span>
+                    </a>
+                </section>
+
+                <div class="match-connector">
+                    <span>AI</span>
+                    <small>对比分析</small>
+                </div>
+
+                <section class="selection-card">
+                    <div class="selection-card-header">
+                        <div class="selection-step">2</div>
+
+                        <div>
+                            <h3>选择岗位</h3>
+                            <p>选择需要评估的目标岗位</p>
+                        </div>
+                    </div>
+
+                    <label class="field">
+                        <span>目标岗位</span>
+
+                        <select id="match-job-id" required>
+                            <option value="">
+                                正在读取岗位……
+                            </option>
+                        </select>
+                    </label>
+
+                    <a
+                        class="selection-link"
+                        href="/ui/jobs"
+                    >
+                        没有目标岗位？前往 AI 导入
+                        <span>→</span>
+                    </a>
+                </section>
+            </div>
+
+            <div
+                id="match-form-message"
+                class="form-message"
+            ></div>
+
+            <div class="match-submit-row">
+                <div>
+                    <strong>准备好后开始分析</strong>
+                    <span>
+                        分析通常需要数秒到几十秒
+                    </span>
+                </div>
+
+                <button
+                    id="match-submit"
+                    class="button button-primary match-submit-button"
+                    type="submit"
+                >
+                    ✦ 开始 AI 匹配
+                </button>
+            </div>
+        </form>
+    </article>
+
+    <section
+        id="match-result-section"
+        class="match-result-section"
+    >
+        <article class="match-placeholder">
+            <div class="empty-icon">✦</div>
+
+            <div>
+                <h2>分析结果将在这里展示</h2>
+
+                <p>
+                    AI 将从技能、项目经验、工作经历和岗位要求等维度，
+                    输出匹配评分、优势、差距与改进建议。
+                </p>
+            </div>
+        </article>
+    </section>
+
+    <article class="panel match-history-panel">
+        <div class="panel-header panel-header-row">
+            <div>
+                <h3>历史分析</h3>
+                <p>查看此前完成的简历与岗位匹配记录</p>
+            </div>
+
+            <button
+                id="reload-matches"
+                class="text-button"
+                type="button"
+            >
+                刷新记录
+            </button>
+        </div>
+
+        <div
+            id="match-history-list"
+            class="match-history-list"
+        >
+            <div class="loading-state">
+                正在读取分析记录……
+            </div>
+        </div>
+    </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script
+    src="{{ url_for('static', path='/js/matches.js') }}"
+></script>
+{% endblock %}

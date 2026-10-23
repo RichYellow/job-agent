@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block content %}
+<article class="empty-state">
+    <div class="empty-icon">✦</div>
+    <h2>智能匹配页面正在开发</h2>
+    <p>后续将在这里选择简历和岗位并展示 AI 分析结果。</p>
+</article>
+{% endblock %}
+
+{% block scripts %}
+<script
+    src="{{ url_for('static', path='/js/matches.js') }}"
+></script>
+{% endblock %}

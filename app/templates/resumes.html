@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<button
+    id="create-resume-button"
+    class="button button-primary"
+    type="button"
+>
+    ＋ 新建简历
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="content-grid resumes-layout">
+    <article class="panel">
+        <div class="panel-header panel-header-row">
+            <div>
+                <h3 id="resume-form-title">新建简历</h3>
+                <p>填写用于 AI 岗位匹配的核心信息</p>
+            </div>
+
+            <button
+                id="reset-resume-form"
+                class="text-button"
+                type="button"
+            >
+                清空表单
+            </button>
+        </div>
+
+        <form id="resume-form" class="form-stack">
+            <input id="resume-id" type="hidden">
+
+            <div class="form-row">
+                <label class="field">
+                    <span>简历名称 *</span>
+
+                    <input
+                        id="resume-name"
+                        type="text"
+                        maxlength="100"
+                        placeholder="例如：AI 开发工程师简历"
+                        required
+                    >
+                </label>
+
+                <label class="field">
+                    <span>姓名 *</span>
+
+                    <input
+                        id="resume-full-name"
+                        type="text"
+                        maxlength="100"
+                        placeholder="请输入姓名"
+                        required
+                    >
+                </label>
+            </div>
+
+            <div class="form-row">
+                <label class="field">
+                    <span>联系电话</span>
+
+                    <input
+                        id="resume-phone"
+                        type="text"
+                        maxlength="50"
+                        placeholder="请输入联系电话"
+                    >
+                </label>
+
+                <label class="field">
+                    <span>电子邮箱</span>
+
+                    <input
+                        id="resume-email"
+                        type="email"
+                        maxlength="200"
+                        placeholder="name@example.com"
+                    >
+                </label>
+            </div>
+
+            <div class="form-row">
+                <label class="field">
+                    <span>所在城市</span>
+
+                    <input
+                        id="resume-location"
+                        type="text"
+                        maxlength="100"
+                        placeholder="例如：重庆"
+                    >
+                </label>
+
+                <label class="field">
+                    <span>目标岗位</span>
+
+                    <input
+                        id="resume-target-position"
+                        type="text"
+                        maxlength="200"
+                        placeholder="例如：AI Agent 开发工程师"
+                    >
+                </label>
+            </div>
+
+            <label class="field">
+                <span>专业技能</span>
+
+                <input
+                    id="resume-skills"
+                    type="text"
+                    placeholder="Python, FastAPI, SQLAlchemy, LLM"
+                >
+
+                <small class="field-help">
+                    使用中文逗号或英文逗号分隔多个技能
+                </small>
+            </label>
+
+            <label class="field">
+                <span>个人简介</span>
+
+                <textarea
+                    id="resume-summary"
+                    rows="6"
+                    maxlength="5000"
+                    placeholder="介绍你的经验、技术方向和求职优势……"
+                ></textarea>
+            </label>
+
+            <label class="checkbox-field">
+                <input
+                    id="resume-is-default"
+                    type="checkbox"
+                >
+
+                <span>设为默认简历</span>
+            </label>
+
+            <div
+                id="resume-form-message"
+                class="form-message"
+            ></div>
+
+            <button
+                id="resume-submit"
+                class="button button-primary button-full"
+                type="submit"
+            >
+                保存简历
+            </button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header panel-header-row">
+            <div>
+                <h3>我的简历</h3>
+                <p>选择简历进行编辑或智能匹配</p>
+            </div>
+
+            <button
+                id="reload-resumes"
+                class="text-button"
+                type="button"
+            >
+                刷新
+            </button>
+        </div>
+
+        <div id="resume-list" class="resume-list">
+            <div class="loading-state">
+                正在读取简历……
+            </div>
+        </div>
+    </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script
+    src="{{ url_for('static', path='/js/resumes.js') }}"
+></script>
+{% endblock %}

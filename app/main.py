@@ -9,6 +9,7 @@ from app.api.routes.job_application import (
     router as job_application_router,
 )
 from fastapi.staticfiles import StaticFiles
+from app.web.routes import router as web_router
 
 app = FastAPI(
     title="JobPilot",
@@ -25,10 +26,12 @@ app.include_router(job_match_router)
 app.include_router(job_application_router)
 
 app.mount(
-    "/ui",
-    StaticFiles(directory="app/frontend", html=True),
-    name="ui",
+    "/static",
+    StaticFiles(directory="app/static"),
+    name="static",
 )
+
+app.include_router(web_router)
 
 @app.get("/")
 async def root() -> dict[str, str]:

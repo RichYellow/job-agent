@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block topbar_actions %}
+<button
+    id="refresh-dashboard"
+    class="button button-secondary"
+    type="button"
+>
+    刷新数据
+</button>
+
+<a
+    class="button button-primary"
+    href="/ui/jobs"
+>
+    ＋ 导入岗位
+</a>
+{% endblock %}
+
+{% block content %}
+<section class="hero-card">
+    <div>
+        <span class="hero-badge">
+            AI AGENT WORKFLOW
+        </span>
+
+        <h2>让每一次投递更有把握</h2>
+
+        <p>
+            导入岗位信息，使用 AI 分析简历匹配度，
+            并在一个地方跟踪全部投递进度。
+        </p>
+    </div>
+
+    <a
+        class="button button-light"
+        href="/ui/jobs"
+    >
+        开始分析岗位
+    </a>
+</section>
+
+<section class="statistics-grid">
+    <article class="stat-card">
+        <div class="stat-icon stat-icon-blue">▤</div>
+
+        <div>
+            <span>简历数量</span>
+            <strong id="resume-count">--</strong>
+        </div>
+    </article>
+
+    <article class="stat-card">
+        <div class="stat-icon stat-icon-purple">▣</div>
+
+        <div>
+            <span>已收集岗位</span>
+            <strong id="job-count">--</strong>
+        </div>
+    </article>
+
+    <article class="stat-card">
+        <div class="stat-icon stat-icon-orange">✦</div>
+
+        <div>
+            <span>匹配分析</span>
+            <strong id="match-count">--</strong>
+        </div>
+    </article>
+
+    <article class="stat-card">
+        <div class="stat-icon stat-icon-green">✓</div>
+
+        <div>
+            <span>投递记录</span>
+            <strong id="application-count">--</strong>
+        </div>
+    </article>
+</section>
+
+<section class="dashboard-grid">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>快速开始</h3>
+                <p>按照流程完成一次智能岗位分析</p>
+            </div>
+        </div>
+
+        <div class="workflow-list">
+            <a
+                class="workflow-item"
+                href="/ui/resumes"
+            >
+                <span class="workflow-number">1</span>
+
+                <span>
+                    <strong>完善个人简历</strong>
+                    <small>添加技能和项目经历</small>
+                </span>
+
+                <span class="workflow-arrow">›</span>
+            </a>
+
+            <a
+                class="workflow-item"
+                href="/ui/jobs"
+            >
+                <span class="workflow-number">2</span>
+
+                <span>
+                    <strong>导入目标岗位</strong>
+                    <small>粘贴岗位文本并让 AI 自动解析</small>
+                </span>
+
+                <span class="workflow-arrow">›</span>
+            </a>
+
+            <a
+                class="workflow-item"
+                href="/ui/matches"
+            >
+                <span class="workflow-number">3</span>
+
+                <span>
+                    <strong>进行智能匹配</strong>
+                    <small>分析优势、差距和优化建议</small>
+                </span>
+
+                <span class="workflow-arrow">›</span>
+            </a>
+        </div>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>系统能力</h3>
+                <p>当前已经完成的核心模块</p>
+            </div>
+        </div>
+
+        <ul class="capability-list">
+            <li>
+                <span class="check-icon">✓</span>
+                简历信息管理
+            </li>
+
+            <li>
+                <span class="check-icon">✓</span>
+                AI 岗位文本解析
+            </li>
+
+            <li>
+                <span class="check-icon">✓</span>
+                简历与岗位匹配分析
+            </li>
+
+            <li>
+                <span class="check-icon">✓</span>
+                求职投递状态跟踪
+            </li>
+
+            <li>
+                <span class="check-icon">✓</span>
+                自定义大模型配置
+            </li>
+        </ul>
+
+        <a
+            class="api-link"
+            href="/docs"
+            target="_blank"
+        >
+            查看 API 文档
+            <span>↗</span>
+        </a>
+    </article>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script
+    src="{{ url_for('static', path='/js/dashboard.js') }}"
+></script>
+{% endblock %}

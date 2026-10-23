@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="content-grid jobs-layout">
+    <article class="panel import-panel">
+        <div class="panel-header panel-header-row">
+            <div>
+                <h3>AI 导入岗位</h3>
+                <p>
+                    粘贴招聘信息，AI 将自动提取结构化字段
+                </p>
+            </div>
+
+            <span class="feature-tag">AI 解析</span>
+        </div>
+
+        <form id="job-import-form" class="form-stack">
+            <label class="field">
+                <span>招聘平台</span>
+
+                <select id="job-source-platform">
+                    <option value="manual-text">
+                        手动粘贴
+                    </option>
+
+                    <option value="boss">
+                        BOSS 直聘
+                    </option>
+
+                    <option value="liepin">
+                        猎聘
+                    </option>
+
+                    <option value="lagou">
+                        拉勾
+                    </option>
+
+                    <option value="other">
+                        其他平台
+                    </option>
+                </select>
+            </label>
+
+            <label class="field">
+                <span>岗位原文</span>
+
+                <textarea
+                    id="job-raw-text"
+                    rows="15"
+                    minlength="20"
+                    placeholder="请粘贴完整的岗位招聘信息，包括职位名称、公司、薪资、岗位职责和任职要求……"
+                    required
+                ></textarea>
+            </label>
+
+            <div
+                id="job-import-message"
+                class="form-message"
+            ></div>
+
+            <button
+                id="job-import-submit"
+                class="button button-primary button-full"
+                type="submit"
+            >
+                ✦ 使用 AI 解析并保存
+            </button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <div class="panel-header panel-header-row">
+            <div>
+                <h3>岗位列表</h3>
+                <p>已经导入并保存的目标岗位</p>
+            </div>
+
+            <button
+                id="reload-jobs"
+                class="text-button"
+                type="button"
+            >
+                刷新
+            </button>
+        </div>
+
+        <div id="job-list" class="job-list">
+            <div class="loading-state">
+                正在读取岗位……
+            </div>
+        </div>
+    </article>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script
+    src="{{ url_for('static', path='/js/jobs.js') }}"
+></script>
+{% endblock %}
