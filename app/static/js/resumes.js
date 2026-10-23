@@ -40,6 +40,41 @@ const reloadResumesButton = document.querySelector(
 );
 const resumeList = document.querySelector("#resume-list");
 
+const resumeImportCard = document.querySelector(
+    ".resume-import-card"
+);
+const resumeFileInput = document.querySelector(
+    "#resume-file-input"
+);
+const resumeFileName = document.querySelector(
+    "#resume-file-name"
+);
+const resumeImportMessage = document.querySelector(
+    "#resume-import-message"
+);
+const resumeImportProgress = document.querySelector(
+    "#resume-import-progress"
+);
+const resumeProgressTitle = document.querySelector(
+    "#resume-progress-title"
+);
+const resumeProgressDescription = document.querySelector(
+    "#resume-progress-description"
+);
+const resumeProgressTime = document.querySelector(
+    "#resume-progress-time"
+);
+const resumeProgressBar = document.querySelector(
+    "#resume-progress-bar"
+);
+const resumeProgressSteps = document.querySelectorAll(
+    "[data-progress-step]"
+);
+
+let resumeProgressTimer = null;
+let resumeProgressStartedAt = null;
+let importedResumeDetails = null;
+
 let resumesById = new Map();
 
 function nullableValue(value) {
@@ -65,6 +100,193 @@ function clearResumeMessage() {
     resumeFormMessage.textContent = "";
 }
 
+function showResumeImportMessage(type, message) {
+    resumeImportMessage.className =
+        `form-message resume-import-message ${type}`;
+
+    resumeImportMessage.textContent = message;
+}
+
+function clearResumeImportMessage() {
+    resumeImportMessage.className =
+        "form-message resume-import-message";
+
+    resumeImportMessage.textContent = "";
+}
+
+function clearResumeProgressTimer() {
+    if (resumeProgressTimer !== null) {
+        window.clearInterval(resumeProgressTimer);
+        resumeProgressTimer = null;
+    }
+}
+
+function setProgressSteps(activeStep) {
+    const stepNames = [
+        "upload",
+        "extract",
+        "ai",
+        "complete",
+    ];
+
+    const activeIndex = stepNames.indexOf(activeStep);
+
+    resumeProgressSteps.forEach((element) => {
+        const stepIndex = stepNames.indexOf(
+            element.dataset.progressStep
+        );
+
+        element.classList.remove(
+            "active",
+            "completed",
+            "error"
+        );
+
+        if (stepIndex < activeIndex) {
+            element.classList.add("completed");
+        }
+
+        if (stepIndex === activeIndex) {
+            element.classList.add("active");
+        }
+    });
+}
+
+function updateResumeProgress() {
+    const elapsedSeconds = Math.floor(
+        (Date.now() - resumeProgressStartedAt) / 1000
+    );
+
+    resumeProgressTime.textContent =
+        `${elapsedSeconds} 秒`;
+
+    if (elapsedSeconds < 2) {
+        resumeProgressTitle.textContent =
+            "正在上传简历";
+
+        resumeProgressDescription.textContent =
+            "正在将文件发送到本地服务……";
+
+        resumeProgressBar.style.width = "12%";
+        setProgressSteps("upload");
+        return;
+    }
+
+    if (elapsedSeconds < 5) {
+        resumeProgressTitle.textContent =
+            "正在提取简历文本";
+
+        resumeProgressDescription.textContent =
+            "正在读取 PDF 或 DOCX 中的文字内容……";
+
+        resumeProgressBar.style.width = "28%";
+        setProgressSteps("extract");
+        return;
+    }
+
+    const estimatedProgress = Math.min(
+        90,
+        38 + (elapsedSeconds - 5) * 0.45
+    );
+
+    resumeProgressTitle.textContent =
+        "AI 正在分析简历";
+
+    resumeProgressDescription.textContent =
+        "正在识别个人信息、技能和经历，请耐心等待……";
+
+    resumeProgressBar.style.width =
+        `${estimatedProgress}%`;
+
+    setProgressSteps("ai");
+}
+
+function startResumeProgress() {
+    clearResumeProgressTimer();
+
+    resumeProgressStartedAt = Date.now();
+    resumeImportProgress.hidden = false;
+
+    resumeProgressBar.style.width = "5%";
+    resumeProgressBar.classList.add("processing");
+
+    updateResumeProgress();
+
+    resumeProgressTimer = window.setInterval(
+        updateResumeProgress,
+        1000
+    );
+}
+
+function completeResumeProgress() {
+    clearResumeProgressTimer();
+
+    const elapsedSeconds = Math.floor(
+        (Date.now() - resumeProgressStartedAt) / 1000
+    );
+
+    resumeProgressTitle.textContent = "简历解析完成";
+    resumeProgressDescription.textContent =
+        "解析结果已填入下方表单，请检查后保存。";
+
+    resumeProgressTime.textContent =
+        `${elapsedSeconds} 秒`;
+
+    resumeProgressBar.style.width = "100%";
+    resumeProgressBar.classList.remove("processing");
+
+    resumeProgressSteps.forEach((element) => {
+        element.classList.remove("active", "error");
+        element.classList.add("completed");
+    });
+}
+
+function failResumeProgress(message) {
+    clearResumeProgressTimer();
+
+    resumeProgressTitle.textContent = "简历解析失败";
+    resumeProgressDescription.textContent = message;
+
+    resumeProgressBar.classList.remove("processing");
+
+    const activeStep = document.querySelector(
+        ".progress-step.active"
+    );
+
+    if (activeStep) {
+        activeStep.classList.remove("active");
+        activeStep.classList.add("error");
+    }
+}
+
+function resetResumeFileState() {
+    clearResumeProgressTimer();
+
+    importedResumeDetails = null;
+    resumeFileInput.value = "";
+    resumeFileInput.disabled = false;
+
+    resumeFileName.textContent =
+        "支持 PDF、DOCX，最大 10 MB";
+
+    resumeImportCard.classList.remove(
+        "dragging",
+        "parsing"
+    );
+
+    resumeImportProgress.hidden = true;
+    resumeProgressBar.style.width = "0";
+    resumeProgressBar.classList.remove("processing");
+
+    resumeProgressSteps.forEach((element) => {
+        element.classList.remove(
+            "active",
+            "completed",
+            "error"
+        );
+    });
+}
+
 function resetResumeForm() {
     resumeForm.reset();
     resumeIdInput.value = "";
@@ -73,9 +295,13 @@ function resetResumeForm() {
     resumeSubmitButton.textContent = "保存简历";
 
     clearResumeMessage();
+    clearResumeImportMessage();
+    resetResumeFileState();
 }
 
 function fillResumeForm(resume) {
+    importedResumeDetails = null;
+    
     resumeIdInput.value = resume.id;
     resumeNameInput.value = resume.resume_name ?? "";
     resumeFullNameInput.value = resume.full_name ?? "";
@@ -299,10 +525,17 @@ function buildResumePayload(isCreating) {
     };
 
     if (isCreating) {
-        payload.education = [];
-        payload.work_experience = [];
-        payload.project_experience = [];
-        payload.raw_text = null;
+        payload.education =
+            importedResumeDetails?.education ?? [];
+
+        payload.work_experience =
+            importedResumeDetails?.work_experience ?? [];
+
+        payload.project_experience =
+            importedResumeDetails?.project_experience ?? [];
+
+        payload.raw_text =
+            importedResumeDetails?.raw_text ?? null;
     }
 
     return payload;
@@ -344,13 +577,18 @@ async function saveResume(event) {
                 : `简历“${resume.resume_name}”保存成功。`
         );
 
-        await loadResumes();
+       await loadResumes();
 
         if (isCreating) {
-            resumeForm.reset();
-            resumeIdInput.value = "";
+            resetResumeForm();
+
+            showResumeMessage(
+                "success",
+                `简历“${resume.resume_name}”创建成功。`
+            );
         } else {
             fillResumeForm(resume);
+
             showResumeMessage(
                 "success",
                 `简历“${resume.resume_name}”保存成功。`
@@ -421,6 +659,186 @@ async function deleteResume(resumeId) {
         );
     }
 }
+
+function validateResumeFile(file) {
+    const allowedExtensions = [".pdf", ".docx"];
+    const filename = file.name.toLowerCase();
+
+    const hasAllowedExtension = allowedExtensions.some(
+        (extension) => filename.endsWith(extension)
+    );
+
+    if (!hasAllowedExtension) {
+        throw new Error(
+            "仅支持 PDF 和 DOCX 格式的简历"
+        );
+    }
+
+    const maximumSize = 10 * 1024 * 1024;
+
+    if (file.size > maximumSize) {
+        throw new Error(
+            "简历文件不能超过 10 MB"
+        );
+    }
+
+    if (file.size === 0) {
+        throw new Error(
+            "选择的简历文件为空"
+        );
+    }
+}
+
+function applyImportedResume(resume) {
+    resetResumeForm();
+
+    importedResumeDetails = {
+        education: Array.isArray(resume.education)
+            ? resume.education
+            : [],
+        work_experience: Array.isArray(
+            resume.work_experience
+        )
+            ? resume.work_experience
+            : [],
+        project_experience: Array.isArray(
+            resume.project_experience
+        )
+            ? resume.project_experience
+            : [],
+        raw_text: resume.raw_text ?? null,
+    };
+
+    resumeNameInput.value = resume.resume_name ?? "";
+    resumeFullNameInput.value = resume.full_name ?? "";
+    resumePhoneInput.value = resume.phone ?? "";
+    resumeEmailInput.value = resume.email ?? "";
+    resumeLocationInput.value = resume.location ?? "";
+
+    resumeTargetPositionInput.value =
+        resume.target_position ?? "";
+
+    resumeSummaryInput.value = resume.summary ?? "";
+
+    resumeSkillsInput.value = Array.isArray(
+        resume.skills
+    )
+        ? resume.skills.join(", ")
+        : "";
+
+    resumeIsDefaultInput.checked = Boolean(
+        resume.is_default
+    );
+
+    resumeFormTitle.textContent = "确认 AI 解析结果";
+    resumeSubmitButton.textContent = "确认并保存简历";
+
+    showResumeMessage(
+        "success",
+        "AI 解析完成，请检查并修改信息，确认无误后保存。"
+    );
+
+    resumeForm.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+    });
+}
+
+async function importResumeFile(file) {
+    clearResumeImportMessage();
+
+    try {
+        validateResumeFile(file);
+    } catch (error) {
+        showResumeImportMessage(
+            "error",
+            error.message
+        );
+        return;
+    }
+
+    resumeFileName.textContent = file.name;
+    resumeFileInput.disabled = true;
+    resumeImportCard.classList.add("parsing");
+
+    showResumeImportMessage(
+        "info",
+        "简历解析任务已经开始，请耐心等待。"
+    );
+
+    startResumeProgress();
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        const resume = await requestJson(
+            "/api/resumes/import-file",
+            {
+                method: "POST",
+                body: formData,
+            }
+        );
+
+        completeResumeProgress();
+        applyImportedResume(resume);
+
+        showResumeImportMessage(
+            "success",
+            `“${file.name}”解析成功，结果已填入下方表单。`
+        );
+    } catch (error) {
+        failResumeProgress(error.message);
+
+        showResumeImportMessage(
+            "error",
+            `简历解析失败：${error.message}`
+        );
+    } finally {
+        resumeFileInput.disabled = false;
+        resumeImportCard.classList.remove("parsing");
+    }
+}
+
+resumeFileInput.addEventListener("change", () => {
+    const [file] = resumeFileInput.files;
+
+    if (file) {
+        importResumeFile(file);
+    }
+});
+
+resumeImportCard.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    resumeImportCard.classList.add("dragging");
+});
+
+resumeImportCard.addEventListener(
+    "dragleave",
+    (event) => {
+        if (
+            !resumeImportCard.contains(
+                event.relatedTarget
+            )
+        ) {
+            resumeImportCard.classList.remove(
+                "dragging"
+            );
+        }
+    }
+);
+
+resumeImportCard.addEventListener("drop", (event) => {
+    event.preventDefault();
+
+    resumeImportCard.classList.remove("dragging");
+
+    const [file] = event.dataTransfer.files;
+
+    if (file) {
+        importResumeFile(file);
+    }
+});
 
 resumeForm.addEventListener("submit", saveResume);
 

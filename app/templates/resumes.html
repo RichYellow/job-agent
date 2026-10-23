@@ -11,6 +11,111 @@
 {% endblock %}
 
 {% block content %}
+<section class="resume-import-card">
+    <div class="resume-import-icon">↑</div>
+
+    <div class="resume-import-copy">
+        <span class="section-label">AI RESUME IMPORT</span>
+        <h2>上传现有简历</h2>
+
+        <p>
+            上传 PDF 或 DOCX，AI 将自动识别基本信息、
+            技能、教育经历、工作经历和项目经历。
+        </p>
+
+        <div class="resume-import-notice">
+            简历文本将发送至你当前配置的大模型服务商进行解析。
+            文件不会被永久保存在服务器中。
+        </div>
+    </div>
+
+    <div class="resume-import-actions">
+        <input
+            id="resume-file-input"
+            class="visually-hidden"
+            type="file"
+            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        >
+
+        <label
+            for="resume-file-input"
+            class="button button-primary"
+        >
+            选择简历文件
+        </label>
+
+        <span id="resume-file-name">
+            支持 PDF、DOCX，最大 10 MB
+        </span>
+    </div>
+</section>
+
+<section
+    id="resume-import-progress"
+    class="resume-import-progress"
+    hidden
+>
+    <div class="progress-heading">
+        <div>
+            <strong id="resume-progress-title">
+                正在准备解析
+            </strong>
+
+            <span id="resume-progress-description">
+                请稍候……
+            </span>
+        </div>
+
+        <span id="resume-progress-time">0 秒</span>
+    </div>
+
+    <div class="progress-track">
+        <div
+            id="resume-progress-bar"
+            class="progress-bar"
+        ></div>
+    </div>
+
+    <div class="progress-steps">
+        <div
+            class="progress-step"
+            data-progress-step="upload"
+        >
+            <span>1</span>
+            上传文件
+        </div>
+
+        <div
+            class="progress-step"
+            data-progress-step="extract"
+        >
+            <span>2</span>
+            提取文本
+        </div>
+
+        <div
+            class="progress-step"
+            data-progress-step="ai"
+        >
+            <span>3</span>
+            AI 分析
+        </div>
+
+        <div
+            class="progress-step"
+            data-progress-step="complete"
+        >
+            <span>4</span>
+            整理结果
+        </div>
+    </div>
+</section>
+
+<div
+    id="resume-import-message"
+    class="form-message resume-import-message"
+></div>
+
 <div class="content-grid resumes-layout">
     <article class="panel">
         <div class="panel-header panel-header-row">
