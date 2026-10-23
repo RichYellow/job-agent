@@ -13,6 +13,21 @@ JobStatus = Literal[
     "ignored",
 ]
 
+class JobTextImportRequest(BaseModel):
+    """Raw job text submitted for AI extraction."""
+
+    raw_text: str = Field(
+        min_length=20,
+        max_length=50000,
+    )
+    source_platform: str | None = Field(
+        default=None,
+        max_length=100,
+    )
+    source_url: str | None = Field(
+        default=None,
+        max_length=1000,
+    )
 
 class JobCreate(BaseModel):
     """Data required to create a job."""
