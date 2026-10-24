@@ -40,6 +40,38 @@ const reloadResumesButton = document.querySelector(
 );
 const resumeList = document.querySelector("#resume-list");
 
+const educationList = document.getElementById(
+    "education-list"
+);
+const educationCount = document.getElementById(
+    "education-count"
+);
+const addEducationButton = document.getElementById(
+    "add-education"
+);
+
+const workExperienceList = document.getElementById(
+    "work-experience-list"
+);
+const workExperienceCount = document.getElementById(
+    "work-experience-count"
+);
+const addWorkExperienceButton = document.getElementById(
+    "add-work-experience"
+);
+
+const projectExperienceList = document.getElementById(
+    "project-experience-list"
+);
+
+const projectExperienceCount = document.getElementById(
+    "project-experience-count"
+);
+
+const addProjectExperienceButton = document.getElementById(
+    "add-project-experience"
+);
+
 const resumeImportCard = document.querySelector(
     ".resume-import-card"
 );
@@ -88,6 +120,640 @@ function parseSkills(value) {
         .split(/[,，]/)
         .map((skill) => skill.trim())
         .filter(Boolean);
+}
+
+function createEducationEditor(item, index) {
+    return `
+        <article
+            class="experience-editor-card education-editor-card"
+            data-education-index="${index}"
+        >
+            <div class="experience-editor-header">
+                <div class="experience-editor-title">
+                    <span class="experience-index">
+                        ${index + 1}
+                    </span>
+
+                    教育经历
+                </div>
+
+                <button
+                    class="remove-experience-button
+                           remove-education"
+                    type="button"
+                    data-education-index="${index}"
+                >
+                    删除
+                </button>
+            </div>
+
+            <div class="experience-fields">
+                <label class="field">
+                    <span>学校名称</span>
+
+                    <input
+                        type="text"
+                        data-education-field="school"
+                        value="${escapeHtml(item.school ?? "")}"
+                        placeholder="例如：重庆理工大学"
+                    >
+                </label>
+
+                <label class="field">
+                    <span>专业</span>
+
+                    <input
+                        type="text"
+                        data-education-field="major"
+                        value="${escapeHtml(item.major ?? "")}"
+                        placeholder="例如：数据科学与大数据技术"
+                    >
+                </label>
+
+                <label class="field">
+                    <span>学历</span>
+
+                    <input
+                        type="text"
+                        data-education-field="degree"
+                        value="${escapeHtml(item.degree ?? "")}"
+                        placeholder="例如：本科"
+                    >
+                </label>
+
+                <label class="field">
+                    <span>开始时间</span>
+
+                    <input
+                        type="text"
+                        data-education-field="start_date"
+                        value="${escapeHtml(
+                            item.start_date ?? ""
+                        )}"
+                        placeholder="例如：2021年9月"
+                    >
+                </label>
+
+                <label class="field">
+                    <span>结束时间</span>
+
+                    <input
+                        type="text"
+                        data-education-field="end_date"
+                        value="${escapeHtml(
+                            item.end_date ?? ""
+                        )}"
+                        placeholder="例如：2025年6月"
+                    >
+                </label>
+
+                <label class="field field-full">
+                    <span>教育说明</span>
+
+                    <textarea
+                        data-education-field="description"
+                        placeholder="GPA、专业排名、荣誉奖项等"
+                    >${escapeHtml(
+                        item.description ?? ""
+                    )}</textarea>
+                </label>
+            </div>
+        </article>
+    `;
+}
+
+function renderEducationEditors(items = []) {
+    const educationItems = Array.isArray(items)
+        ? items
+        : [];
+
+    educationCount.textContent =
+        `${educationItems.length} 项`;
+
+    if (!educationItems.length) {
+        educationList.innerHTML = `
+            <div class="experience-empty">
+                暂无教育经历，可以手动添加，
+                也可以通过 AI 简历导入自动识别。
+            </div>
+        `;
+        return;
+    }
+
+    educationList.innerHTML = educationItems
+        .map(createEducationEditor)
+        .join("");
+}
+
+function nullableEditorValue(value) {
+    const normalized = value.trim();
+
+    return normalized || null;
+}
+
+function collectEducationEntries() {
+    const cards = educationList.querySelectorAll(
+        ".education-editor-card"
+    );
+
+    return Array.from(cards)
+        .map((card) => {
+            const getValue = (fieldName) => {
+                const input = card.querySelector(
+                    `[data-education-field="${fieldName}"]`
+                );
+
+                return input?.value ?? "";
+            };
+
+            return {
+                school: getValue("school").trim(),
+                major: nullableEditorValue(
+                    getValue("major")
+                ),
+                degree: nullableEditorValue(
+                    getValue("degree")
+                ),
+                start_date: nullableEditorValue(
+                    getValue("start_date")
+                ),
+                end_date: nullableEditorValue(
+                    getValue("end_date")
+                ),
+                description: nullableEditorValue(
+                    getValue("description")
+                ),
+            };
+        })
+        .filter((item) => {
+            return (
+                item.school ||
+                item.major ||
+                item.degree ||
+                item.description
+            );
+        });
+}
+
+function createWorkExperienceEditor(item = {}, index = 0) {
+    const card = document.createElement("article");
+    card.className = "experience-editor-card";
+
+    card.innerHTML = `
+        <div class="experience-editor-header">
+            <strong class="experience-editor-title">
+                工作经历 ${index + 1}
+            </strong>
+
+            <button
+                type="button"
+                class="remove-experience-button"
+                data-action="remove-work-experience"
+            >
+                删除
+            </button>
+        </div>
+
+        <div class="experience-fields">
+            <label>
+                公司
+                <input
+                    type="text"
+                    data-field="company"
+                    value="${escapeHtml(item.company ?? "")}"
+                    placeholder="例如：某人工智能科技公司"
+                >
+            </label>
+
+            <label>
+                职位
+                <input
+                    type="text"
+                    data-field="position"
+                    value="${escapeHtml(item.position ?? "")}"
+                    placeholder="例如：Python 开发工程师"
+                >
+            </label>
+
+            <label>
+                开始时间
+                <input
+                    type="text"
+                    data-field="start_date"
+                    value="${escapeHtml(item.start_date ?? "")}"
+                    placeholder="例如：2024年7月"
+                >
+            </label>
+
+            <label>
+                结束时间
+                <input
+                    type="text"
+                    data-field="end_date"
+                    value="${escapeHtml(item.end_date ?? "")}"
+                    placeholder="例如：至今"
+                >
+            </label>
+
+            <label class="field-full">
+                工作描述
+                <textarea
+                    data-field="description"
+                    rows="3"
+                    placeholder="介绍主要职责和工作内容"
+                >${escapeHtml(item.description ?? "")}</textarea>
+            </label>
+
+            <label class="field-full">
+                工作成果
+                <textarea
+                    data-field="achievements"
+                    rows="3"
+                    placeholder="每行填写一项成果"
+                >${escapeHtml(
+                    Array.isArray(item.achievements)
+                        ? item.achievements.join("\n")
+                        : ""
+                )}</textarea>
+            </label>
+        </div>
+    `;
+
+    return card;
+}
+
+
+function renderWorkExperienceEditors(items = []) {
+    workExperienceList.innerHTML = "";
+
+    items.forEach((item, index) => {
+        workExperienceList.appendChild(
+            createWorkExperienceEditor(item, index)
+        );
+    });
+
+    if (items.length === 0) {
+        workExperienceList.innerHTML = `
+            <p class="experience-empty">
+                暂无工作经历，可以手动添加。
+            </p>
+        `;
+    }
+
+    workExperienceCount.textContent = `${items.length} 项`;
+}
+
+
+function collectWorkExperienceEntries() {
+    const cards = workExperienceList.querySelectorAll(
+        ".experience-editor-card"
+    );
+
+    return Array.from(cards)
+        .map((card) => {
+            const getValue = (field) => {
+                const element = card.querySelector(
+                    `[data-field="${field}"]`
+                );
+
+                return element?.value.trim() ?? "";
+            };
+
+            const achievements = getValue("achievements")
+                .split(/\r?\n/)
+                .map((value) => value.trim())
+                .filter(Boolean);
+
+            return {
+                company: getValue("company"),
+                position: getValue("position"),
+                start_date: nullableEditorValue(
+                    getValue("start_date")
+                ),
+                end_date: nullableEditorValue(
+                    getValue("end_date")
+                ),
+                description: nullableEditorValue(
+                    getValue("description")
+                ),
+                achievements,
+            };
+        })
+        .filter((item) => item.company || item.position);
+}
+
+function createWorkExperienceEditor(item = {}, index = 0) {
+    const card = document.createElement("article");
+    card.className = "experience-editor-card";
+
+    card.innerHTML = `
+        <div class="experience-editor-header">
+            <strong class="experience-editor-title">
+                工作经历 ${index + 1}
+            </strong>
+
+            <button
+                type="button"
+                class="remove-experience-button"
+                data-action="remove-work-experience"
+            >
+                删除
+            </button>
+        </div>
+
+        <div class="experience-fields">
+            <label>
+                公司
+                <input
+                    type="text"
+                    data-field="company"
+                    value="${escapeHtml(item.company ?? "")}"
+                    placeholder="例如：某人工智能科技公司"
+                >
+            </label>
+
+            <label>
+                职位
+                <input
+                    type="text"
+                    data-field="position"
+                    value="${escapeHtml(item.position ?? "")}"
+                    placeholder="例如：Python 开发工程师"
+                >
+            </label>
+
+            <label>
+                开始时间
+                <input
+                    type="text"
+                    data-field="start_date"
+                    value="${escapeHtml(item.start_date ?? "")}"
+                    placeholder="例如：2024年7月"
+                >
+            </label>
+
+            <label>
+                结束时间
+                <input
+                    type="text"
+                    data-field="end_date"
+                    value="${escapeHtml(item.end_date ?? "")}"
+                    placeholder="例如：至今"
+                >
+            </label>
+
+            <label class="field-full">
+                工作描述
+                <textarea
+                    data-field="description"
+                    rows="3"
+                    placeholder="介绍主要职责和工作内容"
+                >${escapeHtml(item.description ?? "")}</textarea>
+            </label>
+
+            <label class="field-full">
+                工作成果
+                <textarea
+                    data-field="achievements"
+                    rows="3"
+                    placeholder="每行填写一项成果"
+                >${escapeHtml(
+                    Array.isArray(item.achievements)
+                        ? item.achievements.join("\n")
+                        : ""
+                )}</textarea>
+            </label>
+        </div>
+    `;
+
+    return card;
+}
+
+
+function renderWorkExperienceEditors(items = []) {
+    workExperienceList.innerHTML = "";
+
+    items.forEach((item, index) => {
+        workExperienceList.appendChild(
+            createWorkExperienceEditor(item, index)
+        );
+    });
+
+    if (items.length === 0) {
+        workExperienceList.innerHTML = `
+            <p class="experience-empty">
+                暂无工作经历，可以手动添加。
+            </p>
+        `;
+    }
+
+    workExperienceCount.textContent = `${items.length} 项`;
+}
+
+
+function collectWorkExperienceEntries() {
+    const cards = workExperienceList.querySelectorAll(
+        ".experience-editor-card"
+    );
+
+    return Array.from(cards)
+        .map((card) => {
+            const getValue = (field) => {
+                const element = card.querySelector(
+                    `[data-field="${field}"]`
+                );
+
+                return element?.value.trim() ?? "";
+            };
+
+            const achievements = getValue("achievements")
+                .split(/\r?\n/)
+                .map((value) => value.trim())
+                .filter(Boolean);
+
+            return {
+                company: getValue("company"),
+                position: getValue("position"),
+                start_date: nullableEditorValue(
+                    getValue("start_date")
+                ),
+                end_date: nullableEditorValue(
+                    getValue("end_date")
+                ),
+                description: nullableEditorValue(
+                    getValue("description")
+                ),
+                achievements,
+            };
+        })
+        .filter((item) => item.company || item.position);
+}
+
+function createProjectExperienceEditor(item = {}, index = 0) {
+    const card = document.createElement("article");
+    card.className = "experience-editor-card";
+
+    card.innerHTML = `
+        <div class="experience-editor-header">
+            <strong class="experience-editor-title">
+                项目经历 ${index + 1}
+            </strong>
+
+            <button
+                type="button"
+                class="remove-experience-button"
+                data-action="remove-project-experience"
+            >
+                删除
+            </button>
+        </div>
+
+        <div class="experience-fields">
+            <label>
+                项目名称
+                <input
+                    type="text"
+                    data-field="name"
+                    value="${escapeHtml(item.name ?? "")}"
+                    placeholder="例如：JobPilot 智能求职 Agent"
+                >
+            </label>
+
+            <label>
+                担任角色
+                <input
+                    type="text"
+                    data-field="role"
+                    value="${escapeHtml(item.role ?? "")}"
+                    placeholder="例如：后端开发工程师"
+                >
+            </label>
+
+            <label>
+                开始时间
+                <input
+                    type="text"
+                    data-field="start_date"
+                    value="${escapeHtml(item.start_date ?? "")}"
+                    placeholder="例如：2026年10月"
+                >
+            </label>
+
+            <label>
+                结束时间
+                <input
+                    type="text"
+                    data-field="end_date"
+                    value="${escapeHtml(item.end_date ?? "")}"
+                    placeholder="例如：至今"
+                >
+            </label>
+
+            <label class="field-full">
+                项目描述
+                <textarea
+                    data-field="description"
+                    rows="3"
+                    placeholder="介绍项目背景、功能和你的主要工作"
+                >${escapeHtml(item.description ?? "")}</textarea>
+            </label>
+
+            <label class="field-full">
+                使用技术
+                <input
+                    type="text"
+                    data-field="technologies"
+                    value="${escapeHtml(
+                        Array.isArray(item.technologies)
+                            ? item.technologies.join(", ")
+                            : ""
+                    )}"
+                    placeholder="Python, FastAPI, SQLAlchemy, LLM"
+                >
+            </label>
+
+            <label class="field-full">
+                项目成果
+                <textarea
+                    data-field="achievements"
+                    rows="3"
+                    placeholder="每行填写一项成果"
+                >${escapeHtml(
+                    Array.isArray(item.achievements)
+                        ? item.achievements.join("\n")
+                        : ""
+                )}</textarea>
+            </label>
+        </div>
+    `;
+
+    return card;
+}
+
+
+function renderProjectExperienceEditors(items = []) {
+    projectExperienceList.innerHTML = "";
+
+    items.forEach((item, index) => {
+        projectExperienceList.appendChild(
+            createProjectExperienceEditor(item, index)
+        );
+    });
+
+    if (items.length === 0) {
+        projectExperienceList.innerHTML = `
+            <p class="experience-empty">
+                暂无项目经历，可以手动添加。
+            </p>
+        `;
+    }
+
+    projectExperienceCount.textContent = `${items.length} 项`;
+}
+
+
+function collectProjectExperienceEntries() {
+    const cards = projectExperienceList.querySelectorAll(
+        ".experience-editor-card"
+    );
+
+    return Array.from(cards)
+        .map((card) => {
+            const getValue = (field) => {
+                const element = card.querySelector(
+                    `[data-field="${field}"]`
+                );
+
+                return element?.value.trim() ?? "";
+            };
+
+            const technologies = getValue("technologies")
+                .split(/[,，]/)
+                .map((value) => value.trim())
+                .filter(Boolean);
+
+            const achievements = getValue("achievements")
+                .split(/\r?\n/)
+                .map((value) => value.trim())
+                .filter(Boolean);
+
+            return {
+                name: getValue("name"),
+                role: nullableEditorValue(getValue("role")),
+                start_date: nullableEditorValue(
+                    getValue("start_date")
+                ),
+                end_date: nullableEditorValue(
+                    getValue("end_date")
+                ),
+                description: nullableEditorValue(
+                    getValue("description")
+                ),
+                technologies,
+                achievements,
+            };
+        })
+        .filter((item) => item.name);
 }
 
 function showResumeMessage(type, message) {
@@ -297,6 +963,9 @@ function resetResumeForm() {
     clearResumeMessage();
     clearResumeImportMessage();
     resetResumeFileState();
+    renderEducationEditors([]);
+    renderWorkExperienceEditors([]);
+    renderProjectExperienceEditors([]);
 }
 
 function fillResumeForm(resume) {
@@ -318,6 +987,18 @@ function fillResumeForm(resume) {
 
     resumeIsDefaultInput.checked = Boolean(
         resume.is_default
+    );
+
+    renderEducationEditors(
+        resume.education ?? []
+    );
+
+    renderWorkExperienceEditors(
+        resume.work_experience ?? []
+    );
+
+    renderProjectExperienceEditors(
+        resume.project_experience ?? []
     );
 
     resumeFormTitle.textContent = "编辑简历";
@@ -522,18 +1203,17 @@ function buildResumePayload(isCreating) {
         summary: nullableValue(resumeSummaryInput.value),
         skills: parseSkills(resumeSkillsInput.value),
         is_default: resumeIsDefaultInput.checked,
+
+        education: collectEducationEntries(),
+
+        work_experience:
+            collectWorkExperienceEntries(),
+
+        project_experience:
+            collectProjectExperienceEntries(),
     };
 
     if (isCreating) {
-        payload.education =
-            importedResumeDetails?.education ?? [];
-
-        payload.work_experience =
-            importedResumeDetails?.work_experience ?? [];
-
-        payload.project_experience =
-            importedResumeDetails?.project_experience ?? [];
-
         payload.raw_text =
             importedResumeDetails?.raw_text ?? null;
     }
@@ -730,6 +1410,18 @@ function applyImportedResume(resume) {
         resume.is_default
     );
 
+    renderEducationEditors(
+        resume.education ?? []
+    );
+
+    renderWorkExperienceEditors(
+        resume.work_experience ?? []
+    );
+
+    renderProjectExperienceEditors(
+        resume.project_experience ?? []
+    );
+
     resumeFormTitle.textContent = "确认 AI 解析结果";
     resumeSubmitButton.textContent = "确认并保存简历";
 
@@ -911,4 +1603,148 @@ resumeList.addEventListener("click", (event) => {
     }
 });
 
+addEducationButton.addEventListener("click", () => {
+    const educationItems = collectEducationEntries();
+
+    educationItems.push({
+        school: "",
+        major: null,
+        degree: null,
+        start_date: null,
+        end_date: null,
+        description: null,
+    });
+
+    renderEducationEditors(educationItems);
+});
+
+educationList.addEventListener("click", (event) => {
+    const removeButton = event.target.closest(
+        ".remove-education"
+    );
+
+    if (!removeButton) {
+        return;
+    }
+
+    const educationItems = collectEducationEntries();
+    const index = Number(
+        removeButton.dataset.educationIndex
+    );
+
+    educationItems.splice(index, 1);
+    renderEducationEditors(educationItems);
+});
+
+addWorkExperienceButton.addEventListener("click", () => {
+    const currentItems = collectWorkExperienceEntries();
+
+    currentItems.push({
+        company: "",
+        position: "",
+        start_date: null,
+        end_date: null,
+        description: null,
+        achievements: [],
+    });
+
+    renderWorkExperienceEditors(currentItems);
+});
+
+
+workExperienceList.addEventListener("click", (event) => {
+    const removeButton = event.target.closest(
+        '[data-action="remove-work-experience"]'
+    );
+
+    if (!removeButton) {
+        return;
+    }
+
+    const card = removeButton.closest(
+        ".experience-editor-card"
+    );
+
+    card?.remove();
+
+    const remainingItems = collectWorkExperienceEntries();
+    renderWorkExperienceEditors(remainingItems);
+});
+
+addWorkExperienceButton.addEventListener("click", () => {
+    const currentItems = collectWorkExperienceEntries();
+
+    currentItems.push({
+        company: "",
+        position: "",
+        start_date: null,
+        end_date: null,
+        description: null,
+        achievements: [],
+    });
+
+    renderWorkExperienceEditors(currentItems);
+});
+
+
+workExperienceList.addEventListener("click", (event) => {
+    const removeButton = event.target.closest(
+        '[data-action="remove-work-experience"]'
+    );
+
+    if (!removeButton) {
+        return;
+    }
+
+    const card = removeButton.closest(
+        ".experience-editor-card"
+    );
+
+    card?.remove();
+
+    const remainingItems = collectWorkExperienceEntries();
+    renderWorkExperienceEditors(remainingItems);
+});
+
+addProjectExperienceButton.addEventListener("click", () => {
+    const currentItems = collectProjectExperienceEntries();
+
+    currentItems.push({
+        name: "",
+        role: null,
+        start_date: null,
+        end_date: null,
+        description: null,
+        technologies: [],
+        achievements: [],
+    });
+
+    renderProjectExperienceEditors(currentItems);
+});
+
+projectExperienceList.addEventListener("click", (event) => {
+    const removeButton = event.target.closest(
+        '[data-action="remove-project-experience"]'
+    );
+
+    if (!removeButton) {
+        return;
+    }
+
+    const card = removeButton.closest(
+        ".experience-editor-card"
+    );
+
+    card?.remove();
+
+    const remainingItems =
+        collectProjectExperienceEntries();
+
+    renderProjectExperienceEditors(remainingItems);
+});
+
+renderEducationEditors([]);
+renderWorkExperienceEditors([]);
+renderProjectExperienceEditors([]);
 loadResumes();
+
