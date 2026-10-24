@@ -1,5 +1,12 @@
 {% extends "base.html" %}
 
+{% block page_styles %}
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', path='css/resumes.css') }}"
+>
+{% endblock %}
+
 {% block topbar_actions %}
 <button
     id="create-resume-button"
@@ -9,6 +16,7 @@
     ＋ 新建简历
 </button>
 {% endblock %}
+
 
 {% block content %}
 <section class="resume-import-card">
@@ -235,99 +243,99 @@
                 ></textarea>
             </label>
             <div class="resume-details-editor">
-                <details class="resume-detail-section" open>
-                    <summary>
-                        <span>
-                            <strong>教育经历</strong>
-                            <small>学校、专业、学历和在校表现</small>
-                        </span>
+            <details class="resume-detail-section" open>
+                <summary>
+                    <span>
+                        <strong>教育经历</strong>
+                        <small>学校、专业、学历和在校表现</small>
+                    </span>
 
-                        <span
-                            id="education-count"
-                            class="section-count"
-                        >
-                            0 项
-                        </span>
-                    </summary>
+                    <span
+                        id="education-count"
+                        class="section-count"
+                    >
+                        0 项
+                    </span>
+                </summary>
 
-                    <div class="detail-section-content">
-                        <div
-                            id="education-list"
-                            class="experience-editor-list"
-                        ></div>
+                <div class="detail-section-content">
+                    <div
+                        id="education-list"
+                        class="experience-editor-list"
+                    ></div>
 
-                        <button
-                            id="add-education"
-                            class="add-experience-button"
-                            type="button"
-                        >
-                            ＋ 添加教育经历
-                        </button>
-                    </div>
-                </details>
+                    <button
+                        id="add-education"
+                        class="add-experience-button"
+                        type="button"
+                    >
+                        ＋ 添加教育经历
+                    </button>
+                </div>
+            </details>
 
-                <details class="resume-detail-section">
-                    <summary>
-                        <span>
-                            <strong>工作经历</strong>
-                            <small>公司、职位、工作内容和成果</small>
-                        </span>
+            <details class="resume-detail-section">
+                <summary>
+                    <span>
+                        <strong>工作经历</strong>
+                        <small>公司、职位、工作内容和成果</small>
+                    </span>
 
-                        <span
-                            id="work-experience-count"
-                            class="section-count"
-                        >
-                            0 项
-                        </span>
-                    </summary>
+                    <span
+                        id="work-experience-count"
+                        class="section-count"
+                    >
+                        0 项
+                    </span>
+                </summary>
 
-                    <div class="detail-section-content">
-                        <div
-                            id="work-experience-list"
-                            class="experience-editor-list"
-                        ></div>
+                <div class="detail-section-content">
+                    <div
+                        id="work-experience-list"
+                        class="experience-editor-list"
+                    ></div>
 
-                        <button
-                            id="add-work-experience"
-                            class="add-experience-button"
-                            type="button"
-                        >
-                            ＋ 添加工作经历
-                        </button>
-                    </div>
-                </details>
+                    <button
+                        id="add-work-experience"
+                        class="add-experience-button"
+                        type="button"
+                    >
+                        ＋ 添加工作经历
+                    </button>
+                </div>
+            </details>
 
-                <details class="resume-detail-section">
-                    <summary>
-                        <span>
-                            <strong>项目经历</strong>
-                            <small>项目职责、技术栈和项目成果</small>
-                        </span>
+            <details class="resume-detail-section">
+                <summary>
+                    <span>
+                        <strong>项目经历</strong>
+                        <small>项目职责、技术栈和项目成果</small>
+                    </span>
 
-                        <span
-                            id="project-experience-count"
-                            class="section-count"
-                        >
-                            0 项
-                        </span>
-                    </summary>
+                    <span
+                        id="project-experience-count"
+                        class="section-count"
+                    >
+                        0 项
+                    </span>
+                </summary>
 
-                    <div class="detail-section-content">
-                        <div
-                            id="project-experience-list"
-                            class="experience-editor-list"
-                        ></div>
+                <div class="detail-section-content">
+                    <div
+                        id="project-experience-list"
+                        class="experience-editor-list"
+                    ></div>
 
-                        <button
-                            id="add-project-experience"
-                            class="add-experience-button"
-                            type="button"
-                        >
-                            ＋ 添加项目经历
-                        </button>
-                    </div>
-                </details>
-            </div>
+                    <button
+                        id="add-project-experience"
+                        class="add-experience-button"
+                        type="button"
+                    >
+                        ＋ 添加项目经历
+                    </button>
+                </div>
+            </details>
+        </div>
 
             <label class="checkbox-field">
                 <input

@@ -1,5 +1,12 @@
 {% extends "base.html" %}
 
+{% block page_styles %}
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', path='css/jobs.css') }}"
+>
+{% endblock %}
+
 {% block content %}
 <div class="content-grid jobs-layout">
     <article class="panel import-panel">

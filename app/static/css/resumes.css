@@ -1,0 +1,866 @@
+.resumes-layout {
+    grid-template-columns:
+        minmax(420px, 0.95fr)
+        minmax(420px, 1.05fr);
+    align-items: start;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.field-help {
+    color: #98a2b3;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.checkbox-field {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #344054;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.checkbox-field input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--primary);
+}
+
+.resume-list {
+    display: grid;
+    gap: 13px;
+    margin-top: 22px;
+}
+
+.resume-card {
+    padding: 19px;
+    border: 1px solid #e5e9f0;
+    border-radius: 14px;
+    background: #fbfcfe;
+    transition:
+        border-color 150ms ease,
+        box-shadow 150ms ease,
+        transform 150ms ease;
+}
+
+.resume-card:hover {
+    border-color: #cbd6f6;
+    box-shadow: 0 9px 24px rgba(16, 24, 40, 0.06);
+    transform: translateY(-1px);
+}
+
+.resume-card.is-default {
+    border-color: #b9c9f8;
+    background:
+        linear-gradient(
+            135deg,
+            rgba(234, 240, 255, 0.72),
+            rgba(255, 255, 255, 0.95)
+        );
+}
+
+.resume-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.resume-card h4 {
+    margin: 0;
+    color: #1d2939;
+    font-size: 17px;
+}
+
+.resume-person {
+    margin: 7px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.default-badge {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border-radius: 999px;
+    color: #315bc7;
+    background: #e3ebff;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.resume-target {
+    margin: 15px 0 0;
+    color: #344054;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.resume-summary {
+    display: -webkit-box;
+    overflow: hidden;
+    margin: 11px 0 0;
+    color: #667085;
+    font-size: 13px;
+    line-height: 1.65;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+
+.skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 14px;
+}
+
+.skill-tag {
+    padding: 5px 9px;
+    border-radius: 7px;
+    color: #315bc7;
+    background: #eaf0ff;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.resume-contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 15px;
+    margin-top: 14px;
+    color: #7a8599;
+    font-size: 12px;
+}
+
+.resume-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e7eaf0;
+}
+
+.resume-updated-time {
+    color: #98a2b3;
+    font-size: 11px;
+}
+
+.resume-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.resume-action {
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.resume-action-edit {
+    color: #315bc7;
+    background: #eaf0ff;
+}
+
+.resume-action-match {
+    color: #6941c6;
+    background: #f0e9ff;
+}
+
+.resume-action-delete {
+    color: #b42318;
+    background: #feeceb;
+}
+
+.resume-action-default {
+    color: #176b47;
+    background: #e8f8ef;
+}
+
+@media (max-width: 1080px) {
+    .resumes-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 620px) {
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+
+    .resume-card-footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+.resume-import-card {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 22px;
+    margin-bottom: 21px;
+    padding: 25px 28px;
+    border: 1px dashed #b8c6eb;
+    border-radius: 18px;
+    background:
+        radial-gradient(
+            circle at top right,
+            rgba(65, 105, 225, 0.1),
+            transparent 32%
+        ),
+        #ffffff;
+    box-shadow: 0 10px 30px rgba(16, 24, 40, 0.04);
+    transition:
+        border-color 160ms ease,
+        background 160ms ease,
+        transform 160ms ease;
+}
+
+.resume-import-card.dragging {
+    border-color: var(--primary);
+    background: #f5f8ff;
+    transform: translateY(-2px);
+}
+
+.resume-import-card.parsing {
+    border-style: solid;
+    border-color: #aabcf2;
+    background: #f7f9ff;
+}
+
+.resume-import-icon {
+    display: grid;
+    width: 58px;
+    height: 58px;
+    place-items: center;
+    border-radius: 16px;
+    color: #ffffff;
+    background: linear-gradient(135deg, #557af0, #315bc7);
+    box-shadow: 0 10px 24px rgba(65, 105, 225, 0.24);
+    font-size: 26px;
+    font-weight: 400;
+}
+
+.resume-import-copy h2 {
+    margin: 0;
+    color: #1d2939;
+    font-size: 19px;
+}
+
+.resume-import-copy p {
+    max-width: 670px;
+    margin: 7px 0 0;
+    color: #667085;
+    font-size: 13px;
+    line-height: 1.65;
+}
+
+.resume-import-notice {
+    margin-top: 10px;
+    color: #8a6a20;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.resume-import-actions {
+    display: grid;
+    min-width: 190px;
+    justify-items: stretch;
+    gap: 8px;
+    text-align: center;
+}
+
+.resume-import-actions .button {
+    width: 100%;
+}
+
+.resume-import-actions > span {
+    color: #98a2b3;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.resume-import-message {
+    margin: -8px 0 21px;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+@media (max-width: 850px) {
+    .resume-import-card {
+        grid-template-columns: auto 1fr;
+    }
+
+    .resume-import-actions {
+        grid-column: 1 / -1;
+        width: 100%;
+    }
+}
+
+@media (max-width: 560px) {
+    .resume-import-card {
+        grid-template-columns: 1fr;
+        justify-items: start;
+        padding: 22px;
+    }
+
+    .resume-import-actions {
+        grid-column: auto;
+    }
+}
+
+.resume-import-progress {
+    margin: -7px 0 21px;
+    padding: 20px 23px;
+    border: 1px solid #dce4f5;
+    border-radius: 15px;
+    background: #ffffff;
+    box-shadow: 0 8px 25px rgba(16, 24, 40, 0.035);
+}
+
+.resume-import-progress[hidden] {
+    display: none;
+}
+
+.progress-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.progress-heading strong,
+.progress-heading span {
+    display: block;
+}
+
+.progress-heading strong {
+    color: #344054;
+    font-size: 14px;
+}
+
+.progress-heading div > span {
+    margin-top: 5px;
+    color: #7a8599;
+    font-size: 12px;
+}
+
+#resume-progress-time {
+    flex: 0 0 auto;
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.progress-track {
+    height: 8px;
+    overflow: hidden;
+    margin-top: 17px;
+    border-radius: 999px;
+    background: #edf1f7;
+}
+
+.progress-bar {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background:
+        linear-gradient(
+            90deg,
+            #315bc7,
+            #6686ee,
+            #7457df
+        );
+    box-shadow: 0 0 12px rgba(65, 105, 225, 0.3);
+    transition: width 500ms ease;
+}
+
+.progress-bar.processing {
+    background-size: 200% 100%;
+    animation: progress-shimmer 1.8s linear infinite;
+}
+
+.progress-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 17px;
+}
+
+.progress-step {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #98a2b3;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.progress-step > span {
+    display: grid;
+    width: 21px;
+    height: 21px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 50%;
+    color: #98a2b3;
+    background: #eef1f5;
+    font-size: 10px;
+    transition:
+        color 150ms ease,
+        background 150ms ease;
+}
+
+.progress-step.active {
+    color: var(--primary);
+}
+
+.progress-step.active > span {
+    color: #ffffff;
+    background: var(--primary);
+    box-shadow: 0 0 0 4px rgba(65, 105, 225, 0.1);
+}
+
+.progress-step.completed {
+    color: #16875a;
+}
+
+.progress-step.completed > span {
+    color: #ffffff;
+    background: #32a873;
+}
+
+.progress-step.error {
+    color: #b42318;
+}
+
+.progress-step.error > span {
+    color: #ffffff;
+    background: #f04438;
+}
+
+@keyframes progress-shimmer {
+    from {
+        background-position: 100% 0;
+    }
+
+    to {
+        background-position: -100% 0;
+    }
+}
+
+@media (max-width: 650px) {
+    .progress-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ===== 简历结构化经历编辑器 ===== */
+
+.resume-details-editor {
+    display: grid;
+    gap: 18px;
+    margin-top: 24px;
+}
+
+.resume-detail-section {
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #ffffff;
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.resume-detail-section[open] {
+    border-color: #cbd5e1;
+    box-shadow: 0 8px 24px rgb(15 23 42 / 6%);
+}
+
+.resume-detail-section > summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    background: #f8fafc;
+}
+
+.resume-detail-section > summary > span:first-child {
+    flex: 1;
+    min-width: 0;
+}
+
+.resume-detail-section > summary::-webkit-details-marker {
+    display: none;
+}
+
+.resume-detail-section > summary::after {
+    content: "⌄";
+    margin-left: 4px;
+    color: #94a3b8;
+    font-size: 18px;
+    transition: transform 0.2s ease;
+}
+
+.resume-detail-section[open] > summary::after {
+    transform: rotate(180deg);
+}
+
+.resume-detail-section > summary strong {
+    color: #0f172a;
+    font-size: 16px;
+}
+
+.resume-detail-section > summary p {
+    flex: 1;
+    margin: 4px 0 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.section-count {
+    flex: none;
+    padding: 5px 10px;
+    border-radius: 999px;
+    color: #4338ca;
+    background: #eef2ff;
+    font-size: 12px;
+    font-weight: 700;
+    margin-left: auto;
+}
+
+.detail-section-content {
+    padding: 18px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.experience-editor-list {
+    display: grid;
+    gap: 16px;
+}
+
+.experience-editor-card {
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background:
+        linear-gradient(
+            135deg,
+            rgb(248 250 252 / 95%),
+            rgb(255 255 255 / 100%)
+        );
+}
+
+.experience-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.experience-editor-title {
+    color: #1e293b;
+    font-size: 15px;
+}
+
+.experience-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.experience-fields label {
+    display: grid;
+    gap: 7px;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.experience-fields input,
+.experience-fields textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    outline: none;
+    background: #ffffff;
+    color: #0f172a;
+    font: inherit;
+    font-weight: 400;
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.experience-fields input {
+    min-height: 42px;
+    padding: 9px 12px;
+}
+
+.experience-fields textarea {
+    min-height: 96px;
+    padding: 11px 12px;
+    line-height: 1.6;
+    resize: vertical;
+}
+
+.experience-fields input:hover,
+.experience-fields textarea:hover {
+    border-color: #94a3b8;
+}
+
+.experience-fields input:focus,
+.experience-fields textarea:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgb(99 102 241 / 14%);
+}
+
+.experience-fields input::placeholder,
+.experience-fields textarea::placeholder {
+    color: #94a3b8;
+}
+
+.field-full {
+    grid-column: 1 / -1;
+}
+
+.remove-experience-button {
+    flex: none;
+    padding: 7px 11px;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    color: #dc2626;
+    background: #fef2f2;
+    font-size: 12px;
+    font-weight: 600;
+    transition:
+        color 0.2s ease,
+        background 0.2s ease;
+}
+
+.remove-experience-button:hover {
+    color: #ffffff;
+    background: #dc2626;
+}
+
+.add-experience-button {
+    width: 100%;
+    margin-top: 14px;
+    padding: 11px 16px;
+    border: 1px dashed #a5b4fc;
+    border-radius: 10px;
+    cursor: pointer;
+    color: #4f46e5;
+    background: #f8faff;
+    font-weight: 600;
+    transition:
+        border-color 0.2s ease,
+        background 0.2s ease;
+}
+
+.add-experience-button:hover {
+    border-color: #6366f1;
+    background: #eef2ff;
+}
+
+.experience-empty {
+    margin: 0;
+    padding: 28px 16px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    color: #94a3b8;
+    background: #f8fafc;
+    text-align: center;
+}
+
+@media (max-width: 720px) {
+    .experience-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .field-full {
+        grid-column: auto;
+    }
+
+    .experience-editor-card {
+        padding: 16px;
+    }
+
+    .resume-detail-section > summary {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .section-count {
+        margin-left: auto;
+    }
+}
+
+/* ===== 不同经历板块的主题颜色 ===== */
+
+/* 教育经历：蓝色 */
+.resume-detail-section:has(#education-list) {
+    border-color: #bfdbfe;
+    background: #f8fbff;
+}
+
+.resume-detail-section:has(#education-list) > summary {
+    border-left: 5px solid #3b82f6;
+    background: #eff6ff;
+}
+
+.resume-detail-section:has(#education-list) .section-count {
+    color: #1d4ed8;
+    background: #dbeafe;
+}
+
+.resume-detail-section:has(#education-list)
+.experience-editor-card {
+    border-color: #bfdbfe;
+    background: linear-gradient(
+        135deg,
+        #f0f7ff,
+        #ffffff
+    );
+}
+
+.resume-detail-section:has(#education-list)
+.experience-editor-title {
+    color: #1d4ed8;
+}
+
+.resume-detail-section:has(#education-list)
+.add-experience-button {
+    border-color: #93c5fd;
+    color: #2563eb;
+    background: #eff6ff;
+}
+
+.resume-detail-section:has(#education-list)
+.add-experience-button:hover {
+    border-color: #3b82f6;
+    background: #dbeafe;
+}
+
+
+/* 工作经历：绿色 */
+.resume-detail-section:has(#work-experience-list) {
+    border-color: #bbf7d0;
+    background: #f8fdf9;
+}
+
+.resume-detail-section:has(#work-experience-list) > summary {
+    border-left: 5px solid #22c55e;
+    background: #f0fdf4;
+}
+
+.resume-detail-section:has(#work-experience-list)
+.section-count {
+    color: #15803d;
+    background: #dcfce7;
+}
+
+.resume-detail-section:has(#work-experience-list)
+.experience-editor-card {
+    border-color: #bbf7d0;
+    background: linear-gradient(
+        135deg,
+        #f0fdf4,
+        #ffffff
+    );
+}
+
+.resume-detail-section:has(#work-experience-list)
+.experience-editor-title {
+    color: #15803d;
+}
+
+.resume-detail-section:has(#work-experience-list)
+.add-experience-button {
+    border-color: #86efac;
+    color: #16a34a;
+    background: #f0fdf4;
+}
+
+.resume-detail-section:has(#work-experience-list)
+.add-experience-button:hover {
+    border-color: #22c55e;
+    background: #dcfce7;
+}
+
+
+/* 项目经历：紫色 */
+.resume-detail-section:has(#project-experience-list) {
+    border-color: #ddd6fe;
+    background: #fbfaff;
+}
+
+.resume-detail-section:has(#project-experience-list) > summary {
+    border-left: 5px solid #8b5cf6;
+    background: #f5f3ff;
+}
+
+.resume-detail-section:has(#project-experience-list)
+.section-count {
+    color: #6d28d9;
+    background: #ede9fe;
+}
+
+.resume-detail-section:has(#project-experience-list)
+.experience-editor-card {
+    border-color: #ddd6fe;
+    background: linear-gradient(
+        135deg,
+        #f5f3ff,
+        #ffffff
+    );
+}
+
+.resume-detail-section:has(#project-experience-list)
+.experience-editor-title {
+    color: #6d28d9;
+}
+
+.resume-detail-section:has(#project-experience-list)
+.add-experience-button {
+    border-color: #c4b5fd;
+    color: #7c3aed;
+    background: #f5f3ff;
+}
+
+.resume-detail-section:has(#project-experience-list)
+.add-experience-button:hover {
+    border-color: #8b5cf6;
+    background: #ede9fe;
+}
