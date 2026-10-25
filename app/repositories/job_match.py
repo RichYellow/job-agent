@@ -21,6 +21,19 @@ async def get_job_match(
 
     return result.scalar_one_or_none()
 
+async def get_job_match_by_id(
+    session: AsyncSession,
+    job_match_id: int,
+) -> JobMatch | None:
+    """Return one saved job match by its ID."""
+
+    statement = select(JobMatch).where(
+        JobMatch.id == job_match_id
+    )
+
+    result = await session.execute(statement)
+
+    return result.scalar_one_or_none()
 
 async def save_job_match(
     session: AsyncSession,

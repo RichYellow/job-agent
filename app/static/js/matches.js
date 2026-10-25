@@ -14,6 +14,9 @@ const matchFormMessage = document.querySelector(
 const matchResultSection = document.querySelector(
     "#match-result-section"
 );
+const tailoredResumeSection = document.querySelector(
+    "#tailored-resume-section"
+);
 const matchHistoryList = document.querySelector(
     "#match-history-list"
 );
@@ -24,6 +27,7 @@ const reloadMatchesButton = document.querySelector(
 let resumesById = new Map();
 let jobsById = new Map();
 let matchesById = new Map();
+let currentTailoredResume = null;
 
 function showMatchMessage(type, message) {
     matchFormMessage.className = `form-message ${type}`;
@@ -82,6 +86,9 @@ function getJobName(jobId) {
 function renderMatchResult(match) {
     const resumeName = getResumeName(match.resume_id);
     const jobName = getJobName(match.job_id);
+
+    tailoredResumeSection.hidden = true;
+    tailoredResumeSection.innerHTML = "";
 
     matchResultSection.innerHTML = `
         <article class="match-result-card">
@@ -149,23 +156,456 @@ function renderMatchResult(match) {
                 </section>
             </div>
 
-            <footer class="match-meta">
-                <span>
-                    使用模型：
-                    ${escapeHtml(
-                        match.model_name ?? "未知模型"
-                    )}
-                </span>
+           <footer class="match-meta">
+                <div class="match-meta-info">
+                    <span>
+                        使用模型：
+                        ${escapeHtml(
+                            match.model_name ?? "未知模型"
+                        )}
+                    </span>
 
-                <span>
-                    分析时间：
-                    ${escapeHtml(
-                        formatDate(match.updated_at)
-                    )}
-                </span>
+                    <span>
+                        分析时间：
+                        ${escapeHtml(
+                            formatDate(match.updated_at)
+                        )}
+                    </span>
+                </div>
+
+                <button
+                    class="button button-primary tailor-resume-button"
+                    type="button"
+                    data-match-id="${match.id}"
+                    data-resume-id="${match.resume_id}"
+                    data-job-id="${match.job_id}"
+                >
+                    ✦ AI 定制简历
+                </button>
             </footer>
         </article>
     `;
+}
+
+function formatTailoredPeriod(startDate, endDate) {
+    const start = startDate || "时间未填写";
+    const end = endDate || "至今";
+
+    return `${start} - ${end}`;
+}
+
+
+function renderTailoredEducation(items) {
+    if (!Array.isArray(items) || !items.length) {
+        return `
+            <div class="tailored-empty">
+                暂无教育经历
+            </div>
+        `;
+    }
+
+    return items
+        .map(
+            (item) => `
+                <article class="tailored-entry education-entry">
+                    <div class="tailored-entry-heading">
+                        <div>
+                            <h4>${escapeHtml(item.school)}</h4>
+
+                            <p>
+                                ${escapeHtml(
+                                    item.major ?? "专业未填写"
+                                )}
+                                ·
+                                ${escapeHtml(
+                                    item.degree ?? "学历未填写"
+                                )}
+                            </p>
+                        </div>
+
+                        <span>
+                            ${escapeHtml(
+                                formatTailoredPeriod(
+                                    item.start_date,
+                                    item.end_date
+                                )
+                            )}
+                        </span>
+                    </div>
+
+                    ${
+                        item.description
+                            ? `
+                                <p class="tailored-entry-description">
+                                    ${escapeHtml(item.description)}
+                                </p>
+                            `
+                            : ""
+                    }
+                </article>
+            `
+        )
+        .join("");
+}
+
+
+function renderTailoredWorkExperience(items) {
+    if (!Array.isArray(items) || !items.length) {
+        return `
+            <div class="tailored-empty">
+                暂无工作经历
+            </div>
+        `;
+    }
+
+    return items
+        .map(
+            (item) => `
+                <article class="tailored-entry work-entry">
+                    <div class="tailored-entry-heading">
+                        <div>
+                            <h4>${escapeHtml(item.position)}</h4>
+
+                            <p>${escapeHtml(item.company)}</p>
+                        </div>
+
+                        <span>
+                            ${escapeHtml(
+                                formatTailoredPeriod(
+                                    item.start_date,
+                                    item.end_date
+                                )
+                            )}
+                        </span>
+                    </div>
+
+                    ${
+                        item.description
+                            ? `
+                                <p class="tailored-entry-description">
+                                    ${escapeHtml(item.description)}
+                                </p>
+                            `
+                            : ""
+                    }
+
+                    ${
+                        Array.isArray(item.achievements)
+                        && item.achievements.length
+                            ? `
+                                <ul class="tailored-entry-list">
+                                    ${item.achievements
+                                        .map(
+                                            (achievement) => `
+                                                <li>
+                                                    ${escapeHtml(
+                                                        achievement
+                                                    )}
+                                                </li>
+                                            `
+                                        )
+                                        .join("")}
+                                </ul>
+                            `
+                            : ""
+                    }
+                </article>
+            `
+        )
+        .join("");
+}
+
+
+function renderTailoredProjectExperience(items) {
+    if (!Array.isArray(items) || !items.length) {
+        return `
+            <div class="tailored-empty">
+                暂无项目经历
+            </div>
+        `;
+    }
+
+    return items
+        .map(
+            (item) => `
+                <article class="tailored-entry project-entry">
+                    <div class="tailored-entry-heading">
+                        <div>
+                            <h4>${escapeHtml(item.name)}</h4>
+
+                            <p>
+                                ${escapeHtml(
+                                    item.role ?? "项目角色未填写"
+                                )}
+                            </p>
+                        </div>
+
+                        <span>
+                            ${escapeHtml(
+                                formatTailoredPeriod(
+                                    item.start_date,
+                                    item.end_date
+                                )
+                            )}
+                        </span>
+                    </div>
+
+                    ${
+                        item.description
+                            ? `
+                                <p class="tailored-entry-description">
+                                    ${escapeHtml(item.description)}
+                                </p>
+                            `
+                            : ""
+                    }
+
+                    ${
+                        Array.isArray(item.technologies)
+                        && item.technologies.length
+                            ? `
+                                <div class="tailored-technology-list">
+                                    ${item.technologies
+                                        .map(
+                                            (technology) => `
+                                                <span>
+                                                    ${escapeHtml(
+                                                        technology
+                                                    )}
+                                                </span>
+                                            `
+                                        )
+                                        .join("")}
+                                </div>
+                            `
+                            : ""
+                    }
+
+                    ${
+                        Array.isArray(item.achievements)
+                        && item.achievements.length
+                            ? `
+                                <ul class="tailored-entry-list">
+                                    ${item.achievements
+                                        .map(
+                                            (achievement) => `
+                                                <li>
+                                                    ${escapeHtml(
+                                                        achievement
+                                                    )}
+                                                </li>
+                                            `
+                                        )
+                                        .join("")}
+                                </ul>
+                            `
+                            : ""
+                    }
+                </article>
+            `
+        )
+        .join("");
+}
+
+function renderTailoredResumePreview(result) {
+    const resume = result.tailored_resume;
+
+    currentTailoredResume = result;
+    tailoredResumeSection.hidden = false;
+
+    tailoredResumeSection.innerHTML = `
+        <article class="tailored-resume-card">
+            <header class="tailored-resume-header">
+                <div>
+                    <span class="section-label">
+                        AI TAILORED RESUME
+                    </span>
+
+                    <h2>
+                        ${escapeHtml(resume.resume_name)}
+                    </h2>
+
+                    <p>
+                        面向
+                        <strong>
+                            ${escapeHtml(
+                                resume.target_position
+                                ?? "目标岗位"
+                            )}
+                        </strong>
+                        生成的定制简历预览
+                    </p>
+                </div>
+
+                <span class="tailored-preview-badge">
+                    尚未保存
+                </span>
+            </header>
+
+            <div class="tailored-advice-grid">
+                <section class="tailored-advice-card">
+                    <h3>✦ 本次优化</h3>
+
+                    <ul>
+                        ${renderListItems(
+                            result.optimization_notes,
+                            "暂无优化说明"
+                        )}
+                    </ul>
+                </section>
+
+                <section class="
+                    tailored-advice-card
+                    tailored-warning-card
+                ">
+                    <h3>△ 事实缺口提醒</h3>
+
+                    <ul>
+                        ${renderListItems(
+                            result.fact_warnings,
+                            "未发现需要提醒的事实缺口"
+                        )}
+                    </ul>
+                </section>
+            </div>
+
+            <section class="tailored-preview-panel">
+                <div class="tailored-person-header">
+                    <div>
+                        <h2>
+                            ${escapeHtml(resume.full_name)}
+                        </h2>
+
+                        <p>
+                            ${escapeHtml(
+                                resume.target_position
+                                ?? "暂未填写目标岗位"
+                            )}
+                        </p>
+                    </div>
+
+                    <div class="tailored-contact">
+                        <span>
+                            ${escapeHtml(
+                                resume.phone ?? "未填写电话"
+                            )}
+                        </span>
+
+                        <span>
+                            ${escapeHtml(
+                                resume.email ?? "未填写邮箱"
+                            )}
+                        </span>
+
+                        <span>
+                            ${escapeHtml(
+                                resume.location ?? "未填写所在地"
+                            )}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="tailored-preview-block">
+                    <h3>职业概述</h3>
+
+                    <p>
+                        ${escapeHtml(
+                            resume.summary ?? "暂无职业概述"
+                        )}
+                    </p>
+                </div>
+
+                <div class="tailored-preview-block">
+                    <h3>核心技能</h3>
+
+                    <div class="tailored-skill-list">
+                        ${(resume.skills ?? [])
+                            .map(
+                                (skill) => `
+                                    <span>
+                                        ${escapeHtml(skill)}
+                                    </span>
+                                `
+                            )
+                            .join("")}
+                    </div>
+                </div>
+
+                <div class="
+                    tailored-preview-block
+                    tailored-education-block
+                ">
+                    <h3>教育经历</h3>
+
+                    <div class="tailored-entry-container">
+                        ${renderTailoredEducation(
+                            resume.education
+                        )}
+                    </div>
+                </div>
+
+                <div class="
+                    tailored-preview-block
+                    tailored-work-block
+                ">
+                    <h3>工作经历</h3>
+
+                    <div class="tailored-entry-container">
+                        ${renderTailoredWorkExperience(
+                            resume.work_experience
+                        )}
+                    </div>
+                </div>
+
+                <div class="
+                    tailored-preview-block
+                    tailored-project-block
+                ">
+                    <h3>项目经历</h3>
+
+                    <div class="tailored-entry-container">
+                        ${renderTailoredProjectExperience(
+                            resume.project_experience
+                        )}
+                    </div>
+                </div>
+            </section>
+
+            <section class="tailored-cover-letter">
+                <h3>针对岗位生成的求职信</h3>
+
+                <p>
+                    ${escapeHtml(
+                        result.cover_letter
+                        ?? "本次没有生成求职信。"
+                    )}
+                </p>
+            </section>
+
+            <footer class="tailored-actions">
+                <div>
+                    <strong>确认内容真实无误后再保存</strong>
+
+                    <span>
+                        保存后将生成一份新简历，不会覆盖原始简历。
+                    </span>
+                </div>
+
+                <button
+                    class="button button-primary save-tailored-resume"
+                    type="button"
+                >
+                    保存为新简历
+                </button>
+            </footer>
+
+        </article>
+    `;
+
+    tailoredResumeSection.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+    });
 }
 
 function createHistoryItem(match) {
@@ -447,5 +887,357 @@ async function initializeMatchPage() {
     await loadSelectors();
     await loadMatchHistory();
 }
+
+matchResultSection.addEventListener(
+    "click",
+    async (event) => {
+        const button = event.target.closest(
+            ".tailor-resume-button"
+        );
+
+        if (!button) {
+            return;
+        }
+
+        const matchId = Number(button.dataset.matchId);
+        const resumeId = Number(button.dataset.resumeId);
+        const jobId = Number(button.dataset.jobId);
+
+        if (!matchId || !resumeId || !jobId) {
+            showMatchMessage(
+                "error",
+                "无法读取当前匹配记录，请刷新页面后重试。"
+            );
+            return;
+        }
+
+        const originalText = button.textContent;
+
+        button.disabled = true;
+        button.textContent = "AI 正在定制……";
+
+        const progressStartedAt = Date.now();
+        let progressTimer = null;
+
+        currentTailoredResume = null;
+        tailoredResumeSection.hidden = false;
+        tailoredResumeSection.innerHTML = `
+            <article class="tailored-loading-card">
+                <div class="tailored-loading-icon">✦</div>
+
+                <div class="tailored-loading-content">
+                    <h2>AI 正在生成岗位定制简历</h2>
+
+                    <p class="tailored-loading-status">
+                        正在整理简历与岗位数据……
+                    </p>
+
+                    <div
+                        class="tailored-progress-track"
+                        role="progressbar"
+                        aria-label="AI 定制简历处理中"
+                    >
+                        <span></span>
+                    </div>
+
+                    <div class="tailored-loading-meta">
+                        <span>请保持当前页面开启</span>
+
+                        <span class="tailored-elapsed-time">
+                            已等待 0 秒
+                        </span>
+                    </div>
+                </div>
+            </article>
+        `;
+
+        tailoredResumeSection.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+        });
+
+        const loadingMessages = [
+            "正在整理简历与岗位数据……",
+            "大模型正在生成定制内容……",
+            "正在等待模型完成较长内容输出……",
+            "仍在处理中，请保持页面开启……",
+        ];
+
+        progressTimer = window.setInterval(() => {
+            const elapsedSeconds = Math.floor(
+                (Date.now() - progressStartedAt) / 1000
+            );
+
+            const messageIndex = Math.min(
+                Math.floor(elapsedSeconds / 12),
+                loadingMessages.length - 1
+            );
+
+            const statusElement =
+                tailoredResumeSection.querySelector(
+                    ".tailored-loading-status"
+                );
+
+            const elapsedElement =
+                tailoredResumeSection.querySelector(
+                    ".tailored-elapsed-time"
+                );
+
+            if (statusElement) {
+                statusElement.textContent =
+                    loadingMessages[messageIndex];
+            }
+
+            if (elapsedElement) {
+                elapsedElement.textContent =
+                    `已等待 ${elapsedSeconds} 秒`;
+            }
+        }, 1000);
+
+        try {
+            const result = await requestJson(
+                "/api/resumes/tailor",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        resume_id: resumeId,
+                        job_id: jobId,
+                        job_match_id: matchId,
+                    }),
+                }
+            );
+
+            renderTailoredResumePreview(result);
+
+        } catch (error) {
+            tailoredResumeSection.innerHTML = `
+                <article class="tailored-error-card">
+                    <h2>定制简历生成失败</h2>
+                    <p>${escapeHtml(error.message)}</p>
+                </article>
+            `;
+        } finally {
+            if (progressTimer !== null) {
+                window.clearInterval(progressTimer);
+            }
+
+            button.disabled = false;
+            button.textContent = originalText;
+        }
+    }
+);
+
+tailoredResumeSection.addEventListener(
+    "click",
+    async (event) => {
+        const openButton = event.target.closest(
+            ".open-saved-resume"
+        );
+
+        if (openButton) {
+            sessionStorage.setItem(
+                "selectedResumeId",
+                openButton.dataset.resumeId
+            );
+
+            window.location.href = "/ui/resumes";
+            return;
+        }
+        
+        const applicationButton = event.target.closest(
+            ".create-tailored-application"
+        );
+
+        if (applicationButton) {
+            const resumeId = Number(
+                applicationButton.dataset.resumeId
+            );
+
+            const jobId = Number(
+                applicationButton.dataset.jobId
+            );
+
+            if (!resumeId || !jobId) {
+                showMatchMessage(
+                    "error",
+                    "无法读取定制简历或岗位信息。"
+                );
+                return;
+            }
+
+            const originalText =
+                applicationButton.textContent;
+
+            applicationButton.disabled = true;
+            applicationButton.textContent =
+                "正在创建投递计划……";
+
+            try {
+                await requestJson(
+                    "/api/job-applications",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type":
+                                "application/json",
+                        },
+                        body: JSON.stringify({
+                            resume_id: resumeId,
+                            job_id: jobId,
+                            status: "planned",
+                            channel: "ai-assisted",
+                            cover_letter:
+                                currentTailoredResume
+                                    ?.cover_letter
+                                ?? null,
+                            notes: (
+                                "由 AI 定制简历生成，"
+                                + "等待用户确认后投递。"
+                            ),
+                        }),
+                    }
+                );
+
+                applicationButton.outerHTML = `
+                    <a
+                        class="button button-primary"
+                        href="/ui/applications"
+                    >
+                        查看投递计划
+                    </a>
+                `;
+
+                showMatchMessage(
+                    "success",
+                    "投递计划创建成功，求职信已保存，"
+                    + "但尚未向企业发送。"
+                );
+
+            } catch (error) {
+                showMatchMessage(
+                    "error",
+                    `投递计划创建失败：${error.message}`
+                );
+
+                applicationButton.disabled = false;
+                applicationButton.textContent =
+                    originalText;
+            }
+
+            return;
+        }
+        const saveButton = event.target.closest(
+            ".save-tailored-resume"
+        );
+
+        if (!saveButton) {
+            return;
+        }
+
+        if (!currentTailoredResume?.tailored_resume) {
+            showMatchMessage(
+                "error",
+                "没有可以保存的定制简历。"
+            );
+            return;
+        }
+
+        const originalText = saveButton.textContent;
+
+        saveButton.disabled = true;
+        saveButton.textContent = "正在保存……";
+
+        try {
+            const savedResume = await requestJson(
+                "/api/resumes",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify(
+                        currentTailoredResume.tailored_resume
+                    ),
+                }
+            );
+
+            const badge = tailoredResumeSection.querySelector(
+                ".tailored-preview-badge"
+            );
+
+            if (badge) {
+                badge.textContent = "已保存";
+                badge.classList.add(
+                    "tailored-preview-badge-saved"
+                );
+            }
+
+            const actions = tailoredResumeSection.querySelector(
+                ".tailored-actions"
+            );
+
+            if (actions) {
+                actions.innerHTML = `
+                    <div>
+                        <strong>定制简历保存成功</strong>
+
+                        <span>
+                            新简历 ID：${savedResume.id}，
+                            可继续创建待投递计划。
+                        </span>
+                    </div>
+
+                    <div class="tailored-action-buttons">
+                        <button
+                            class="
+                                button
+                                button-secondary
+                                open-saved-resume
+                            "
+                            type="button"
+                            data-resume-id="${savedResume.id}"
+                        >
+                            前往简历管理
+                        </button>
+
+                        <button
+                            class="
+                                button
+                                button-primary
+                                create-tailored-application
+                            "
+                            type="button"
+                            data-resume-id="${savedResume.id}"
+                            data-job-id="${
+                                currentTailoredResume.job_id
+                            }"
+                        >
+                            创建投递计划
+                        </button>
+                    </div>
+                `;
+            }
+
+            showMatchMessage(
+                "success",
+                `定制简历已保存为“${
+                    savedResume.resume_name
+                }”。`
+            );
+
+        } catch (error) {
+            showMatchMessage(
+                "error",
+                `定制简历保存失败：${error.message}`
+            );
+
+            saveButton.disabled = false;
+            saveButton.textContent = originalText;
+        }
+    }
+);
 
 initializeMatchPage();

@@ -97,3 +97,34 @@ class ResumeResponse(ResumeCreate):
     id: int
     created_at: datetime
     updated_at: datetime
+
+class ResumeTailorRequest(BaseModel):
+    """Request an AI-tailored resume preview."""
+
+    resume_id: int = Field(gt=0)
+    job_id: int = Field(gt=0)
+    job_match_id: int | None = Field(
+        default=None,
+        gt=0,
+    )
+
+
+class ResumeTailorAnalysis(BaseModel):
+    """Structured tailored-resume result returned by the model."""
+
+    tailored_resume: ResumeCreate
+    optimization_notes: list[str] = Field(
+        default_factory=list
+    )
+    fact_warnings: list[str] = Field(
+        default_factory=list
+    )
+    cover_letter: str | None = None
+
+
+class ResumeTailorResponse(ResumeTailorAnalysis):
+    """AI-tailored resume preview that has not been saved."""
+
+    original_resume_id: int
+    job_id: int
+    job_match_id: int | None = None

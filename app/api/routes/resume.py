@@ -10,6 +10,11 @@ from fastapi import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_db
+from app.repositories.job import get_job_by_id
+from app.repositories.job_match import (
+    get_job_match,
+    get_job_match_by_id,
+)
 from app.repositories.resume import (
     create_resume,
     delete_resume,
@@ -20,6 +25,8 @@ from app.repositories.resume import (
 from app.schemas.resume import (
     ResumeCreate,
     ResumeResponse,
+    ResumeTailorRequest,
+    ResumeTailorResponse,
     ResumeUpdate,
 )
 from app.core.config import get_settings
@@ -38,6 +45,10 @@ from app.services.resume_file_parser import (
 from app.services.resume_parser import (
     ResumeParsingError,
     parse_resume_text,
+)
+from app.services.resume_tailor import (
+    ResumeTailoringError,
+    tailor_resume,
 )
 
 
@@ -108,6 +119,113 @@ async def import_resume_file_endpoint(
         ) from exc
 
     return resume_data
+
+@router.post(
+    "/tailor",
+    response_model=ResumeTailorResponse,
+)
+async def tailor_resume_endpoint(
+    request: ResumeTailorRequest,
+    session: AsyncSession = Depends(get_db),
+) -> ResumeTailorResponse:
+    """Generate a tailored resume preview for one job."""
+
+    resume = await get_resume_by_id(
+        session,
+        request.resume_id,
+    )
+
+    if resume is None:
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在",
+        )
+
+    job = await get_job_by_id(
+        session,
+        request.job_id,
+    )
+
+    if job is None:
+        raise HTTPException(
+            status_code=404,
+            detail="岗位不存在",
+        )
+
+    if request.job_match_id is not None:
+        job_match = await get_job_match_by_id(
+            session,
+            request.job_match_id,
+        )
+
+        if job_match is None:
+            raise HTTPException(
+                status_code=404,
+                detail="岗位匹配记录不存在",
+            )
+
+        if (
+            job_match.resume_id != request.resume_id
+            or job_match.job_id != request.job_id
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="岗位匹配记录与简历或岗位不一致",
+            )
+
+    else:
+        job_match = await get_job_match(
+            session=session,
+            resume_id=request.resume_id,
+            job_id=request.job_id,
+        )
+
+    model_config = await get_default_model_config(session)
+
+    if model_config is None:
+        raise HTTPException(
+            status_code=404,
+            detail="默认模型配置不存在",
+        )
+
+    settings = get_settings()
+
+    client = OpenAICompatibleClient(
+        settings,
+        base_url=model_config.base_url,
+        model=model_config.model_name,
+    )
+
+    try:
+        analysis, _ = await tailor_resume(
+            resume=resume,
+            job=job,
+            client=client,
+            job_match=job_match,
+        )
+
+    except LLMClientError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
+
+    except ResumeTailoringError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        ) from exc
+
+    return ResumeTailorResponse(
+        original_resume_id=resume.id,
+        job_id=job.id,
+        job_match_id=(
+            job_match.id
+            if job_match is not None
+            else None
+        ),
+        **analysis.model_dump(),
+    )
 
 @router.post(
     "",
