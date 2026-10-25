@@ -8,15 +8,262 @@
 {% endblock %}
 
 {% block content %}
-<article class="empty-state">
-    <div class="empty-icon">✦</div>
-    <h2>智能匹配页面正在开发</h2>
-    <p>后续将在这里选择简历和岗位并展示 AI 分析结果。</p>
-</article>
+<section class="application-page">
+    <section class="application-statistics">
+        <article class="application-stat-card stat-total">
+            <span class="application-stat-icon">全</span>
+            <div>
+                <span>全部投递</span>
+                <strong id="application-total-count">0</strong>
+            </div>
+        </article>
+
+        <article class="application-stat-card stat-planned">
+            <span class="application-stat-icon">计</span>
+            <div>
+                <span>计划投递</span>
+                <strong id="application-planned-count">0</strong>
+            </div>
+        </article>
+
+        <article class="application-stat-card stat-progress">
+            <span class="application-stat-icon">进</span>
+            <div>
+                <span>进行中</span>
+                <strong id="application-progress-count">0</strong>
+            </div>
+        </article>
+
+        <article class="application-stat-card stat-offered">
+            <span class="application-stat-icon">录</span>
+            <div>
+                <span>已录用</span>
+                <strong id="application-offered-count">0</strong>
+            </div>
+        </article>
+    </section>
+
+    <section class="content-grid applications-layout">
+        <article class="panel application-form-panel">
+            <div class="panel-header">
+                <span class="feature-tag">
+                    APPLICATION
+                </span>
+
+                <h3 id="application-form-title">
+                    新建投递记录
+                </h3>
+
+                <p>
+                    选择简历和岗位，记录投递渠道与后续进展。
+                </p>
+            </div>
+
+            <form
+                id="application-form"
+                class="form-stack"
+            >
+                <input
+                    id="application-id"
+                    type="hidden"
+                >
+
+                <label class="field">
+                    <span>使用简历</span>
+                    <select
+                        id="application-resume"
+                        required
+                    >
+                        <option value="">
+                            请选择简历
+                        </option>
+                    </select>
+                </label>
+
+                <label class="field">
+                    <span>目标岗位</span>
+                    <select
+                        id="application-job"
+                        required
+                    >
+                        <option value="">
+                            请选择岗位
+                        </option>
+                    </select>
+                </label>
+
+                <div class="form-row application-form-row">
+                    <label class="field">
+                        <span>当前状态</span>
+                        <select id="application-status">
+                            <option value="planned">
+                                计划投递
+                            </option>
+                            <option value="submitted">
+                                已投递
+                            </option>
+                            <option value="viewed">
+                                已查看
+                            </option>
+                            <option value="interviewing">
+                                面试中
+                            </option>
+                            <option value="offered">
+                                已录用
+                            </option>
+                            <option value="rejected">
+                                已拒绝
+                            </option>
+                            <option value="withdrawn">
+                                已撤回
+                            </option>
+                        </select>
+                    </label>
+
+                    <label class="field">
+                        <span>投递渠道</span>
+                        <input
+                            id="application-channel"
+                            type="text"
+                            maxlength="100"
+                            placeholder="Boss直聘、官网、内推等"
+                        >
+                    </label>
+                </div>
+
+                <label class="field">
+                    <span>投递地址</span>
+                    <input
+                        id="application-url"
+                        type="url"
+                        maxlength="1000"
+                        placeholder="https://..."
+                    >
+                </label>
+
+               <div
+                    class="
+                        form-row
+                        application-form-row
+                        application-time-row
+                    "
+                >
+                    <label class="field">
+                        <span>投递时间</span>
+                        <input
+                            id="application-applied-at"
+                            type="datetime-local"
+                        >
+                    </label>
+
+                    <label class="field">
+                        <span>下次跟进时间</span>
+                        <input
+                            id="application-follow-up-at"
+                            type="datetime-local"
+                        >
+                    </label>
+                </div>
+                <label class="field">
+                    <span>求职信</span>
+                    <textarea
+                        id="application-cover-letter"
+                        class="application-textarea"
+                        placeholder="可选，记录针对该岗位准备的求职信"
+                    ></textarea>
+                </label>
+
+                <label class="field">
+                    <span>备注</span>
+                    <textarea
+                        id="application-notes"
+                        class="application-textarea application-notes"
+                        placeholder="记录联系人、面试安排或其他信息"
+                    ></textarea>
+                </label>
+
+                <div
+                    id="application-form-message"
+                    class="form-message"
+                ></div>
+
+                <div class="application-form-actions">
+                    <button
+                        id="application-submit"
+                        class="button button-primary"
+                        type="submit"
+                    >
+                        保存投递记录
+                    </button>
+
+                    <button
+                        id="application-cancel-edit"
+                        class="button button-secondary"
+                        type="button"
+                        hidden
+                    >
+                        取消编辑
+                    </button>
+                </div>
+            </form>
+        </article>
+
+        <article class="panel application-list-panel">
+            <div class="panel-header-row">
+                <div class="panel-header">
+                    <h3>投递记录</h3>
+                    <p>
+                        跟踪每个岗位从计划投递到录用的完整进展。
+                    </p>
+                </div>
+
+                <button
+                    id="application-refresh"
+                    class="button button-secondary"
+                    type="button"
+                >
+                    刷新
+                </button>
+            </div>
+
+            <div class="application-filters">
+                <label class="field">
+                    <span>状态筛选</span>
+                    <select id="application-status-filter">
+                        <option value="">全部状态</option>
+                        <option value="planned">计划投递</option>
+                        <option value="submitted">已投递</option>
+                        <option value="viewed">已查看</option>
+                        <option value="interviewing">面试中</option>
+                        <option value="offered">已录用</option>
+                        <option value="rejected">已拒绝</option>
+                        <option value="withdrawn">已撤回</option>
+                    </select>
+                </label>
+
+                <label class="field">
+                    <span>简历筛选</span>
+                    <select id="application-resume-filter">
+                        <option value="">全部简历</option>
+                    </select>
+                </label>
+            </div>
+
+            <div
+                id="application-list"
+                class="application-list"
+            >
+                <div class="loading-state">
+                    正在加载投递记录……
+                </div>
+            </div>
+        </article>
+    </section>
+</section>
 {% endblock %}
 
 {% block scripts %}
 <script
-    src="{{ url_for('static', path='/js/matches.js') }}"
+    src="{{ url_for('static', path='js/applications.js') }}"
 ></script>
 {% endblock %}
