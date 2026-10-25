@@ -1,3 +1,6 @@
+from io import BytesIO
+from urllib.parse import quote
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -7,6 +10,8 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import StreamingResponse
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_db
@@ -50,7 +55,10 @@ from app.services.resume_tailor import (
     ResumeTailoringError,
     tailor_resume,
 )
-
+from app.services.resume_pdf import (
+    ResumePDFError,
+    generate_resume_pdf,
+)
 
 router = APIRouter(
     prefix="/api/resumes",
@@ -259,6 +267,59 @@ async def list_resumes_endpoint(
         for resume in resumes
     ]
 
+@router.get(
+    "/{resume_id}/pdf",
+    response_class=StreamingResponse,
+)
+async def download_resume_pdf_endpoint(
+    resume_id: int,
+    session: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """Generate and download one resume as a PDF."""
+
+    resume = await get_resume_by_id(
+        session,
+        resume_id,
+    )
+
+    if resume is None:
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在",
+        )
+
+    try:
+        pdf_bytes = generate_resume_pdf(resume)
+
+    except ResumePDFError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
+
+    download_name = (
+        f"{resume.resume_name or 'JobPilot简历'}.pdf"
+    )
+
+    encoded_name = quote(
+        download_name,
+        safe="",
+    )
+
+    content_disposition = (
+        f'attachment; '
+        f'filename="jobpilot-resume-{resume.id}.pdf"; '
+        f"filename*=UTF-8''{encoded_name}"
+    )
+
+    return StreamingResponse(
+        BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition,
+            "Content-Length": str(len(pdf_bytes)),
+        },
+    )
 
 @router.get(
     "/{resume_id}",
