@@ -1,3 +1,8 @@
+from app.services.resume_highlighter import (
+    ResumeHighlightingError,
+    generate_resume_highlights,
+)
+
 from io import BytesIO
 from urllib.parse import quote
 
@@ -55,9 +60,14 @@ from app.services.resume_tailor import (
     ResumeTailoringError,
     tailor_resume,
 )
-from app.services.resume_pdf import (
-    ResumePDFError,
-    generate_resume_pdf,
+from app.services.resume_html_pdf import (
+    generate_resume_html_pdf,
+)
+from app.services.resume_pdf import ResumePDFError
+
+from app.services.resume_layout_agent import (
+    ResumeLayoutAgentError,
+    generate_ai_formatted_resume,
 )
 
 router = APIRouter(
@@ -289,7 +299,7 @@ async def download_resume_pdf_endpoint(
         )
 
     try:
-        pdf_bytes = generate_resume_pdf(resume)
+        pdf_bytes = await generate_resume_html_pdf(resume)
 
     except ResumePDFError as exc:
         raise HTTPException(
@@ -318,6 +328,204 @@ async def download_resume_pdf_endpoint(
         headers={
             "Content-Disposition": content_disposition,
             "Content-Length": str(len(pdf_bytes)),
+        },
+    )
+
+@router.get(
+    "/{resume_id}/ai-pdf",
+    response_class=StreamingResponse,
+)
+async def download_ai_resume_pdf_endpoint(
+    resume_id: int,
+    session: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """Generate an AI-designed and reviewed resume PDF."""
+
+    resume = await get_resume_by_id(
+        session,
+        resume_id,
+    )
+
+    if resume is None:
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在",
+        )
+
+    model_config = await get_default_model_config(
+        session
+    )
+
+    if model_config is None:
+        raise HTTPException(
+            status_code=404,
+            detail="默认模型配置不存在",
+        )
+
+    settings = get_settings()
+
+    client = OpenAICompatibleClient(
+        settings,
+        base_url=model_config.base_url,
+        model=model_config.model_name,
+    )
+
+    try:
+        result = await generate_ai_formatted_resume(
+            resume=resume,
+            client=client,
+            max_iterations=3,
+        )
+
+    except ResumeLayoutAgentError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        ) from exc
+
+    download_name = (
+        f"{resume.resume_name or 'JobPilot简历'}"
+        f"-AI智能排版.pdf"
+    )
+
+    encoded_name = quote(
+        download_name,
+        safe="",
+    )
+
+    content_disposition = (
+        f'attachment; '
+        f'filename="jobpilot-ai-resume-{resume.id}.pdf"; '
+        f"filename*=UTF-8''{encoded_name}"
+    )
+
+    return StreamingResponse(
+        BytesIO(result.pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                content_disposition
+            ),
+            "Content-Length": str(
+                len(result.pdf_bytes)
+            ),
+            "X-Resume-AI-Passed": str(
+                result.passed
+            ).lower(),
+            "X-Resume-AI-Score": str(
+                result.review.score
+            ),
+            "X-Resume-AI-Iterations": str(
+                result.iteration_count
+            ),
+            "X-Resume-Page-Count": str(
+                result.metrics.page_count
+            ),
+        },
+    )
+
+@router.get(
+    "/{resume_id}/highlighted-pdf",
+    response_class=StreamingResponse,
+)
+async def download_highlighted_resume_pdf_endpoint(
+    resume_id: int,
+    session: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    """Generate a resume PDF with AI-selected highlights."""
+
+    resume = await get_resume_by_id(
+        session,
+        resume_id,
+    )
+
+    if resume is None:
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在",
+        )
+
+    model_config = await get_default_model_config(
+        session
+    )
+
+    if model_config is None:
+        raise HTTPException(
+            status_code=404,
+            detail="默认模型配置不存在",
+        )
+
+    settings = get_settings()
+
+    client = OpenAICompatibleClient(
+        settings,
+        base_url=model_config.base_url,
+        model=model_config.model_name,
+    )
+
+    try:
+        highlight_result, _ = (
+            await generate_resume_highlights(
+                resume=resume,
+                client=client,
+            )
+        )
+
+        pdf_bytes = await generate_resume_html_pdf(
+            resume,
+            highlight_keywords=(
+                highlight_result.keywords
+            ),
+        )
+
+    except LLMClientError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
+
+    except ResumeHighlightingError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        ) from exc
+
+    except ResumePDFError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
+
+    download_name = (
+        f"{resume.resume_name or 'JobPilot简历'}"
+        f"-智能重点版.pdf"
+    )
+
+    encoded_name = quote(
+        download_name,
+        safe="",
+    )
+
+    content_disposition = (
+        f'attachment; '
+        f'filename="jobpilot-highlighted-resume-'
+        f'{resume.id}.pdf"; '
+        f"filename*=UTF-8''{encoded_name}"
+    )
+
+    return StreamingResponse(
+        BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                content_disposition
+            ),
+            "Content-Length": str(
+                len(pdf_bytes)
+            ),
+            "X-Resume-Highlight-Count": str(
+                len(highlight_result.keywords)
+            ),
         },
     )
 
