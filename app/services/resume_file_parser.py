@@ -2,12 +2,18 @@ from io import BytesIO
 from pathlib import Path
 
 from docx import Document
+from docx.oxml.ns import qn
 from pypdf import PdfReader
 
 
 SUPPORTED_RESUME_EXTENSIONS = {".pdf", ".docx"}
 
 MAX_RESUME_FILE_SIZE = 10 * 1024 * 1024
+
+MC_FALLBACK_TAG = (
+    "{http://schemas.openxmlformats.org/"
+    "markup-compatibility/2006}Fallback"
+)
 
 
 class ResumeFileParsingError(Exception):
@@ -85,6 +91,65 @@ def extract_pdf_text(file_content: bytes) -> str:
     return text
 
 
+def extract_docx_embedded_text(document: Document) -> str:
+    """Extract body text including content stored in Word text boxes."""
+
+    paragraph_parts: dict[object, list[str]] = {}
+    paragraph_order: list[object] = []
+
+    for element in document.element.body.iter():
+        if element.tag not in {
+            qn("w:t"),
+            qn("w:tab"),
+            qn("w:br"),
+            qn("w:cr"),
+        }:
+            continue
+
+        ancestor = element.getparent()
+        is_fallback_content = False
+        paragraph = None
+
+        while ancestor is not None:
+            if ancestor.tag == MC_FALLBACK_TAG:
+                is_fallback_content = True
+                break
+
+            if (
+                paragraph is None
+                and ancestor.tag == qn("w:p")
+            ):
+                paragraph = ancestor
+
+            ancestor = ancestor.getparent()
+
+        if is_fallback_content or paragraph is None:
+            continue
+
+        if paragraph not in paragraph_parts:
+            paragraph_parts[paragraph] = []
+            paragraph_order.append(paragraph)
+
+        if element.tag == qn("w:t"):
+            paragraph_parts[paragraph].append(element.text or "")
+        elif element.tag == qn("w:tab"):
+            paragraph_parts[paragraph].append("\t")
+        else:
+            paragraph_parts[paragraph].append("\n")
+
+    paragraphs = []
+
+    for paragraph in paragraph_order:
+        paragraph_text = "".join(
+            paragraph_parts[paragraph]
+        ).strip()
+
+        if paragraph_text:
+            paragraphs.append(paragraph_text)
+
+    return normalize_text("\n".join(paragraphs))
+
+
 def extract_docx_text(file_content: bytes) -> str:
     """Extract paragraphs and table content from a DOCX file."""
 
@@ -115,6 +180,9 @@ def extract_docx_text(file_content: bytes) -> str:
                 text_parts.append(" | ".join(cell_texts))
 
     text = normalize_text("\n".join(text_parts))
+
+    if not text:
+        text = extract_docx_embedded_text(document)
 
     if not text:
         raise ResumeFileParsingError(
