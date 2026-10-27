@@ -715,14 +715,40 @@ applicationForm.addEventListener(
             applicationIdInput.value;
 
         const isCreating = !applicationId;
+
+        clearApplicationFormMessage();
+
+        if (
+            isCreating &&
+            (
+                !applicationResumeSelect.value ||
+                !applicationJobSelect.value
+            )
+        ) {
+            showApplicationFormMessage(
+                "请选择简历和岗位后再保存。",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            applicationUrlInput.value.trim() &&
+            !applicationUrlInput.validity.valid
+        ) {
+            showApplicationFormMessage(
+                "请输入有效的投递地址。",
+                "error"
+            );
+            return;
+        }
+
         const payload =
             buildApplicationPayload(isCreating);
 
         applicationSubmitButton.disabled = true;
         applicationSubmitButton.textContent =
             isCreating ? "正在保存……" : "正在更新……";
-
-        clearApplicationFormMessage();
 
         try {
             const url = isCreating

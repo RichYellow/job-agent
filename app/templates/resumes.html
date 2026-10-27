@@ -40,17 +40,19 @@
     <div class="resume-import-actions">
         <input
             id="resume-file-input"
-            class="visually-hidden"
             type="file"
+            tabindex="-1"
+            hidden
             accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         >
 
-        <label
-            for="resume-file-input"
+        <button
+            id="resume-file-trigger"
             class="button button-primary"
+            type="button"
         >
             选择简历文件
-        </label>
+        </button>
 
         <span id="resume-file-name">
             支持 PDF、DOCX，最大 10 MB
@@ -141,7 +143,11 @@
             </button>
         </div>
 
-        <form id="resume-form" class="form-stack">
+        <form
+            id="resume-form"
+            class="form-stack"
+            novalidate
+        >
             <input id="resume-id" type="hidden">
 
             <div class="form-row">
