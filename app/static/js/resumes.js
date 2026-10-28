@@ -1127,6 +1127,16 @@ function createResumeCard(resume) {
 
                     <button
                         class="resume-action
+                            resume-action-download
+                            download-resume-pdf"
+                        type="button"
+                        data-resume-id="${resume.id}"
+                    >
+                        导出 PDF
+                    </button>
+
+                    <button
+                        class="resume-action
                                resume-action-match
                                match-resume"
                         type="button"
@@ -1305,6 +1315,119 @@ async function setDefaultResume(resumeId) {
         window.alert(
             `设置默认简历失败：${error.message}`
         );
+    }
+}
+
+function getPdfDownloadFilename(
+    response,
+    resume
+) {
+    const disposition = response.headers.get(
+        "Content-Disposition"
+    ) ?? "";
+
+    const utf8Match = disposition.match(
+        /filename\*=UTF-8''([^;]+)/i
+    );
+
+    if (utf8Match) {
+        try {
+            return decodeURIComponent(
+                utf8Match[1].trim()
+            );
+        } catch {
+            // 文件名解析失败时使用下面的默认名称
+        }
+    }
+
+    return `${
+        resume?.resume_name || "JobPilot简历"
+    }-智能重点版.pdf`;
+}
+
+async function downloadResumePdf(
+    resumeId,
+    button
+) {
+    const resume = resumesById.get(
+        String(resumeId)
+    );
+
+    if (!resume) {
+        window.alert("没有找到需要导出的简历");
+        return;
+    }
+
+    const originalText = button.textContent;
+
+    button.disabled = true;
+    button.textContent = "生成中…";
+
+    try {
+        const response = await fetch(
+            `/api/resumes/${encodeURIComponent(
+                resumeId
+            )}/highlighted-pdf`
+        );
+
+        if (!response.ok) {
+            let errorMessage = (
+                `生成 PDF 失败（${response.status}）`
+            );
+
+            try {
+                const errorData = await response.json();
+
+                if (errorData.detail) {
+                    errorMessage = errorData.detail;
+                }
+            } catch {
+                // 后端没有返回 JSON 时保留默认错误信息
+            }
+
+            throw new Error(errorMessage);
+        }
+
+        const pdfBlob = await response.blob();
+
+        if (!pdfBlob.size) {
+            throw new Error(
+                "后端返回的 PDF 文件为空"
+            );
+        }
+
+        const filename = getPdfDownloadFilename(
+            response,
+            resume
+        );
+
+        const downloadUrl = URL.createObjectURL(
+            pdfBlob
+        );
+
+        const downloadLink = document.createElement(
+            "a"
+        );
+
+        downloadLink.href = downloadUrl;
+        downloadLink.download = filename;
+        downloadLink.style.display = "none";
+
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        downloadLink.remove();
+
+        window.setTimeout(() => {
+            URL.revokeObjectURL(downloadUrl);
+        }, 1000);
+
+    } catch (error) {
+        window.alert(
+            `导出简历失败：${error.message}`
+        );
+    } finally {
+        button.disabled = false;
+        button.textContent = originalText;
     }
 }
 
@@ -1566,6 +1689,19 @@ resumeList.addEventListener("click", (event) => {
     const matchButton = event.target.closest(
         ".match-resume"
     );
+    const downloadButton = event.target.closest(
+    ".download-resume-pdf"
+    );
+
+
+    if (downloadButton) {
+        downloadResumePdf(
+            downloadButton.dataset.resumeId,
+            downloadButton
+        );
+
+        return;
+    }
 
     if (editButton) {
         const resume = resumesById.get(

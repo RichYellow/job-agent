@@ -79,6 +79,7 @@ const applicationState = {
     resumes: [],
     jobs: [],
     applications: [],
+    automationTasks: [],
 };
 
 
@@ -97,6 +98,37 @@ const applicationNextStatus = {
     submitted: "viewed",
     viewed: "interviewing",
     interviewing: "offered",
+};
+
+const automationTaskStatusLabels = {
+    draft: "自动化草稿",
+    ready: "自动化已就绪",
+    running: "自动化执行中",
+    waiting_review: "等待人工确认",
+    blocked: "自动化受阻",
+};
+
+const automationTaskActions = {
+    draft: [
+        ["automation-ready", "准备任务"],
+        ["automation-cancel", "取消任务"],
+    ],
+    ready: [
+        ["automation-start", "启动任务"],
+        ["automation-cancel", "取消任务"],
+    ],
+    running: [
+        ["automation-pause", "暂停任务"],
+        ["automation-cancel", "取消任务"],
+    ],
+    waiting_review: [
+        ["automation-resume", "恢复任务"],
+        ["automation-cancel", "取消任务"],
+    ],
+    blocked: [
+        ["automation-resume", "恢复任务"],
+        ["automation-cancel", "取消任务"],
+    ],
 };
 
 
@@ -322,6 +354,47 @@ function renderApplicationCard(application) {
         ? applicationStatusLabels[nextStatus]
         : null;
 
+    const automationTask = applicationState.automationTasks.find(
+        (task) => task.application_id === application.id
+    );
+    const automationTaskHtml = automationTask
+        ? `
+            <div class="application-automation-status">
+                <span>自动化任务</span>
+                <strong>
+                    ${escapeApplicationHtml(
+                        automationTaskStatusLabels[
+                            automationTask.status
+                        ] ?? automationTask.status
+                    )}
+                </strong>
+            </div>
+        `
+        : "";
+
+    const automationActionsHtml = automationTask
+        ? (automationTaskActions[automationTask.status] ?? [])
+            .map(([action, label]) => `
+                <button
+                    class="application-action application-action-automation"
+                    type="button"
+                    data-action="${action}"
+                    data-task-id="${automationTask.id}"
+                >
+                    ${label}
+                </button>
+            `)
+            .join("")
+        : `
+            <button
+                class="application-action application-action-automation"
+                type="button"
+                data-action="automation-create"
+            >
+                创建自动化任务
+            </button>
+        `;
+
     const nextStatusButtonHtml = nextStatus
         ? `
             <button
@@ -423,6 +496,7 @@ function renderApplicationCard(application) {
 
                 ${notesHtml}
                 ${followUpHtml}
+                ${automationTaskHtml}
             </div>
 
             <footer class="application-card-footer">
@@ -448,6 +522,8 @@ function renderApplicationCard(application) {
                     </button>
 
                     ${nextStatusButtonHtml}
+
+                    ${automationActionsHtml}
 
                     <button
                         class="
@@ -661,17 +737,22 @@ async function loadApplicationPageData() {
             resumes,
             jobs,
             applications,
+            automationTasks,
         ] = await Promise.all([
             requestApplicationJson("/api/resumes"),
             requestApplicationJson("/api/jobs"),
             requestApplicationJson(
                 "/api/job-applications"
             ),
+            requestApplicationJson(
+                "/api/automation-tasks"
+            ),
         ]);
 
         applicationState.resumes = resumes;
         applicationState.jobs = jobs;
         applicationState.applications = applications;
+        applicationState.automationTasks = automationTasks;
 
         renderApplicationSelectOptions();
         renderApplicationStatistics();
@@ -853,6 +934,71 @@ applicationList.addEventListener(
                     }`;
             }
 
+            return;
+        }
+
+        if (action.startsWith("automation-")) {
+            const taskId = Number(
+                actionButton.dataset.taskId
+            );
+            const transitions = {
+                "automation-ready": {status: "ready"},
+                "automation-start": {status: "running"},
+                "automation-pause": {
+                    status: "waiting_review",
+                    waiting_reason: "manual_pause",
+                    message: "用户暂停任务",
+                },
+                "automation-resume": {status: "running"},
+                "automation-cancel": {status: "cancelled"},
+            };
+
+            if (
+                action === "automation-cancel" &&
+                !window.confirm("确定取消这个自动化任务吗？")
+            ) {
+                return;
+            }
+
+            actionButton.disabled = true;
+            const originalText = actionButton.textContent;
+            actionButton.textContent = "处理中……";
+
+            try {
+                if (action === "automation-create") {
+                    await requestApplicationJson(
+                        `/api/job-applications/${applicationId}` +
+                        "/automation-tasks",
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                            },
+                            body: "{}",
+                        }
+                    );
+                } else {
+                    await requestApplicationJson(
+                        `/api/automation-tasks/${taskId}/transition`,
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                            },
+                            body: JSON.stringify(
+                                transitions[action]
+                            ),
+                        }
+                    );
+                }
+                await loadApplicationPageData();
+            } catch (error) {
+                window.alert(
+                    `自动化任务操作失败：${error.message}`
+                );
+                actionButton.disabled = false;
+                actionButton.textContent = originalText;
+            }
             return;
         }
         

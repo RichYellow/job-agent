@@ -1,51 +1,82 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+)
 
 
 ApplicationStatus = Literal[
-    "planned",
     "submitted",
-    "viewed",
+    "contacting",
     "interviewing",
     "offered",
     "rejected",
-    "withdrawn",
+    "closed",
 ]
+ApplicationSource = Literal["manual", "semi_auto", "full_auto"]
 
 
-class JobApplicationCreate(BaseModel):
+class ManualJobApplicationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     resume_id: int = Field(gt=0)
     job_id: int = Field(gt=0)
-    status: ApplicationStatus = "planned"
-    channel: str | None = Field(default=None, max_length=100)
+    channel: str = Field(min_length=1, max_length=100)
     application_url: str | None = Field(
         default=None,
         max_length=1000,
     )
     cover_letter: str | None = None
     notes: str | None = None
-    applied_at: datetime | None = None
-    next_follow_up_at: datetime | None = None
+    applied_at: datetime
 
 
 class JobApplicationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     status: ApplicationStatus | None = None
-    channel: str | None = Field(default=None, max_length=100)
     application_url: str | None = Field(
         default=None,
         max_length=1000,
     )
     cover_letter: str | None = None
     notes: str | None = None
-    applied_at: datetime | None = None
     next_follow_up_at: datetime | None = None
 
 
-class JobApplicationResponse(JobApplicationCreate):
+class JobApplicationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    resume_id: int
+    job_id: int
+    status: ApplicationStatus
+    source: ApplicationSource
+    channel: str
+    application_url: str | None
+    cover_letter: str | None
+    notes: str | None
+    applied_at: datetime
+    next_follow_up_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+    @field_validator(
+        "applied_at",
+        "next_follow_up_at",
+        "created_at",
+        "updated_at",
+        mode="after",
+    )
+    @classmethod
+    def assume_naive_datetimes_are_utc(
+        cls,
+        value: datetime | None,
+    ) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value

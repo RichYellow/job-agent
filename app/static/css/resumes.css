@@ -188,6 +188,23 @@
     background: #e8f8ef;
 }
 
+.resume-action-download {
+    color: #c65d08;
+    background: #fff0df;
+}
+
+.resume-action-download:hover {
+    color: #a94700;
+    background: #ffdfba;
+}
+
+.resume-action-download:disabled {
+    color: #9a6c48;
+    background: #f5e8da;
+    cursor: wait;
+    opacity: 0.75;
+}
+
 @media (max-width: 1080px) {
     .resumes-layout {
         grid-template-columns: 1fr;

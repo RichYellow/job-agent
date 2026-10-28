@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     String,
@@ -19,15 +20,28 @@ def utc_now() -> datetime:
 
 
 class JobApplication(Base):
-    """One application made with a resume for a job."""
+    """One confirmed application made with a resume for a job."""
 
     __tablename__ = "job_applications"
 
     __table_args__ = (
+        CheckConstraint(
+            "status IN ('submitted', 'contacting', 'interviewing', "
+            "'offered', 'rejected', 'closed')",
+            name="ck_job_applications_status",
+        ),
+        CheckConstraint(
+            "source IN ('manual', 'semi_auto', 'full_auto')",
+            name="ck_job_applications_source",
+        ),
         UniqueConstraint(
             "resume_id",
             "job_id",
             name="uq_job_applications_resume_job",
+        ),
+        UniqueConstraint(
+            "idempotency_key",
+            name="uq_job_applications_idempotency_key",
         ),
     )
 
@@ -51,12 +65,25 @@ class JobApplication(Base):
     status: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
-        default="planned",
+        default="submitted",
+        index=True,
+    )
+
+    source: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="manual",
         index=True,
     )
 
     channel: Mapped[str | None] = mapped_column(
         String(100),
+        nullable=False,
+        default="未记录",
+    )
+
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(255),
         nullable=True,
     )
 
@@ -75,9 +102,10 @@ class JobApplication(Base):
         nullable=True,
     )
 
-    applied_at: Mapped[datetime | None] = mapped_column(
+    applied_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        nullable=True,
+        nullable=False,
+        default=utc_now,
     )
 
     next_follow_up_at: Mapped[datetime | None] = mapped_column(

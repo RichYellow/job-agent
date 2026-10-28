@@ -12,6 +12,7 @@ from app.schemas.model_config import (
     ModelConfigResponse,
     ModelConfigUpdate,
 )
+from app.services.env_config import save_llm_api_key
 
 
 router = APIRouter(
@@ -79,10 +80,16 @@ async def update_model_config(
         model_name=request.model_name,
     )
 
-    if model_config is None:
-        raise HTTPException(
-            status_code=404,
-            detail="默认模型配置不存在，请先初始化模型配置",
-        )
+    if request.api_key is not None:
+        try:
+            save_llm_api_key(
+                request.api_key.get_secret_value()
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=str(exc),
+            ) from exc
+        get_settings.cache_clear()
 
     return build_model_config_response(model_config)

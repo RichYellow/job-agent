@@ -1,4 +1,4 @@
-from pydantic import AnyHttpUrl, BaseModel, Field
+from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr
 
 class ModelConfigUpdate(BaseModel):
     """Model configuration fields that users can update."""
@@ -7,6 +7,11 @@ class ModelConfigUpdate(BaseModel):
     model_name: str = Field(
         min_length=1,
         max_length=200,
+    )
+    api_key: SecretStr | None = Field(
+        default=None,
+        min_length=1,
+        max_length=1000,
     )
     
 class ModelConfigResponse(BaseModel):

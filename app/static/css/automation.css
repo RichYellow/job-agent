@@ -1,0 +1,209 @@
+.automation-page,
+.automation-answers,
+.automation-task-list,
+.automation-event-list {
+    display: grid;
+    gap: 18px;
+}
+
+.automation-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 24px;
+}
+
+.automation-hero h2,
+.automation-mode-fields h4 {
+    margin: 10px 0 8px;
+    color: #101828;
+}
+
+.automation-hero p,
+.automation-mode-picker small,
+.browser-status-card small,
+.automation-experimental-note {
+    color: #667085;
+}
+
+.browser-status-card {
+    display: grid;
+    min-width: 220px;
+    gap: 5px;
+    padding: 16px;
+    border: 1px solid #d0d5dd;
+    border-radius: 14px;
+    background: #f8fafc;
+}
+
+.browser-status-card strong {
+    color: #b54708;
+}
+
+.automation-grid {
+    display: grid;
+    grid-template-columns: minmax(360px, 0.9fr) minmax(420px, 1.1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.automation-config-panel,
+.automation-task-panel {
+    padding: 22px;
+}
+
+.automation-mode-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.automation-mode-picker legend {
+    margin-bottom: 8px;
+    color: #344054;
+    font-weight: 700;
+}
+
+.automation-mode-picker label {
+    display: flex;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid #d0d5dd;
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.automation-mode-picker span {
+    display: grid;
+    gap: 4px;
+}
+
+.automation-mode-fields {
+    display: grid;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid #e4e7ec;
+    border-radius: 14px;
+    background: #fbfcfe;
+}
+
+.automation-constraint-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.automation-experimental-note {
+    margin: 0;
+    padding: 11px 13px;
+    border-radius: 10px;
+    background: #fff6ed;
+    color: #b54708;
+    line-height: 1.5;
+}
+
+.automation-task-card {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid #e4e7ec;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.automation-task-heading,
+.automation-task-actions,
+.automation-event-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.automation-task-heading h4,
+.automation-task-heading p,
+.automation-event-heading h4,
+.automation-event-heading p {
+    margin: 0;
+}
+
+.automation-task-heading p,
+.automation-event-heading p {
+    color: #667085;
+    font-size: 12px;
+}
+
+.automation-task-status {
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #eef4ff;
+    color: #3538cd;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.automation-task-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.automation-task-meta div {
+    display: grid;
+    gap: 3px;
+    padding: 10px;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.automation-task-meta span {
+    color: #667085;
+    font-size: 11px;
+}
+
+.automation-task-actions {
+    justify-content: flex-end;
+}
+
+.automation-event-list {
+    padding: 16px;
+    border-radius: 14px;
+    background: #f8fafc;
+}
+
+.automation-event-item {
+    padding: 10px 0;
+    border-bottom: 1px solid #e4e7ec;
+}
+
+.automation-event-item:last-child {
+    border-bottom: 0;
+}
+
+@media (max-width: 980px) {
+    .automation-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 720px) {
+    .automation-hero,
+    .automation-task-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .automation-mode-picker,
+    .automation-constraint-grid,
+    .automation-task-meta {
+        grid-template-columns: 1fr;
+    }
+
+    .browser-status-card {
+        width: 100%;
+    }
+}

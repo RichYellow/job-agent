@@ -1,22 +1,53 @@
 {% extends "base.html" %}
 
 {% block page_styles %}
-<link
-    rel="stylesheet"
-    href="{{ url_for('static', path='css/settings.css') }}"
->
+<link rel="stylesheet" href="{{ url_for('static', path='css/model_settings.css') }}">
 {% endblock %}
 
 {% block content %}
-<article class="empty-state">
-    <div class="empty-icon">✦</div>
-    <h2>智能匹配页面正在开发</h2>
-    <p>后续将在这里选择简历和岗位并展示 AI 分析结果。</p>
-</article>
+<section class="model-settings-page">
+    <header class="model-settings-header">
+        <span class="feature-tag">MODEL CONFIGURATION</span>
+        <h2>大模型与 API 设置</h2>
+        <p>配置 OpenAI Chat Completions 兼容接口。API Key 仅保存在本机。</p>
+    </header>
+
+    <form id="model-settings-form" class="model-settings-form">
+        <div id="model-config-status" class="model-config-status">正在读取配置……</div>
+
+        <label class="field">
+            <span>API Base URL</span>
+            <input id="model-base-url" type="url" required placeholder="https://api.openai.com/v1">
+        </label>
+
+        <label class="field">
+            <span>模型名称</span>
+            <input id="model-name" required placeholder="例如 gpt-4.1-mini">
+        </label>
+
+        <label class="field">
+            <span>API Key</span>
+            <input
+                id="model-api-key"
+                type="password"
+                autocomplete="new-password"
+                placeholder="留空表示保持当前密钥不变"
+            >
+            <small>出于安全考虑，已保存的密钥不会在页面中显示。</small>
+        </label>
+
+        <div id="model-settings-message" class="form-message"></div>
+
+        <div class="model-settings-actions">
+            <button id="model-save" class="button button-primary" type="submit">保存配置</button>
+            <button id="model-test" class="button button-secondary" type="button">测试连接</button>
+        </div>
+    </form>
+
+    <section id="model-test-result" class="model-test-result" hidden></section>
+</section>
 {% endblock %}
 
 {% block scripts %}
-<script
-    src="{{ url_for('static', path='/js/matches.js') }}"
-></script>
+<script src="{{ url_for('static', path='js/model_settings.js') }}"></script>
 {% endblock %}

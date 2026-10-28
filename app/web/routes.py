@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 
@@ -76,6 +76,16 @@ async def applications_page(request: Request):
     )
 
 
+@router.get("/ui/automation", response_class=HTMLResponse)
+async def automation_page(request: Request):
+    return render_page(
+        request=request,
+        template_name="automation.html",
+        page_title="自动投递",
+        active_page="automation",
+    )
+
+
 @router.get("/ui/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
     return render_page(
@@ -83,4 +93,22 @@ async def settings_page(request: Request):
         template_name="settings.html",
         page_title="模型设置",
         active_page="settings",
+    )
+
+
+@router.get("/ui/answer-profile", response_class=RedirectResponse)
+async def answer_profile_page():
+    return RedirectResponse(
+        url="/ui/automation#common-answers",
+        status_code=307,
+    )
+
+
+@router.get("/ui/mock-application", response_class=HTMLResponse)
+async def mock_application_page(request: Request):
+    return render_page(
+        request=request,
+        template_name="mock_application.html",
+        page_title="模拟招聘申请",
+        active_page="",
     )

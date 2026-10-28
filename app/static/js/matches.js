@@ -1068,64 +1068,16 @@ tailoredResumeSection.addEventListener(
                 return;
             }
 
-            const originalText =
-                applicationButton.textContent;
-
             applicationButton.disabled = true;
             applicationButton.textContent =
-                "正在创建投递计划……";
-
-            try {
-                await requestJson(
-                    "/api/job-applications",
-                    {
-                        method: "POST",
-                        headers: {
-                            "Content-Type":
-                                "application/json",
-                        },
-                        body: JSON.stringify({
-                            resume_id: resumeId,
-                            job_id: jobId,
-                            status: "planned",
-                            channel: "ai-assisted",
-                            cover_letter:
-                                currentTailoredResume
-                                    ?.cover_letter
-                                ?? null,
-                            notes: (
-                                "由 AI 定制简历生成，"
-                                + "等待用户确认后投递。"
-                            ),
-                        }),
-                    }
-                );
-
-                applicationButton.outerHTML = `
-                    <a
-                        class="button button-primary"
-                        href="/ui/applications"
-                    >
-                        查看投递计划
-                    </a>
-                `;
-
-                showMatchMessage(
-                    "success",
-                    "投递计划创建成功，求职信已保存，"
-                    + "但尚未向企业发送。"
-                );
-
-            } catch (error) {
-                showMatchMessage(
-                    "error",
-                    `投递计划创建失败：${error.message}`
-                );
-
-                applicationButton.disabled = false;
-                applicationButton.textContent =
-                    originalText;
-            }
+                "正在打开自动投递……";
+            const params = new URLSearchParams({
+                mode: "semi_auto",
+                resume_id: String(resumeId),
+                job_id: String(jobId),
+            });
+            window.location.href =
+                "/ui/automation?" + params.toString();
 
             return;
         }

@@ -55,16 +55,24 @@ async def update_default_model_config(
     session: AsyncSession,
     base_url: str,
     model_name: str,
-) -> ModelConfig | None:
+) -> ModelConfig:
     """更新默认模型的接口地址和模型名称。"""
 
     model_config = await get_default_model_config(session)
 
     if model_config is None:
-        return None
-
-    model_config.base_url = base_url.rstrip("/")
-    model_config.model_name = model_name.strip()
+        model_config = ModelConfig(
+            name="默认模型",
+            provider="openai-compatible",
+            base_url=base_url.rstrip("/"),
+            model_name=model_name.strip(),
+            api_key_env_name="LLM_API_KEY",
+            is_active=True,
+        )
+        session.add(model_config)
+    else:
+        model_config.base_url = base_url.rstrip("/")
+        model_config.model_name = model_name.strip()
 
     await session.commit()
     await session.refresh(model_config)

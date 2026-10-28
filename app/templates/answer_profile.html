@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/settings.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="settings-page">
+    <header class="settings-header">
+        <span class="feature-tag">ANSWER PROFILE</span>
+        <h2>投递答案资料库</h2>
+        <p>
+            保存你明确确认过的信息。敏感字段默认禁止自动填写，
+            每次投递仍会在提交前展示并确认。
+        </p>
+    </header>
+    <div id="answer-profile-message" class="form-message settings-message"></div>
+    <div id="answer-profile-list" class="answer-profile-list">
+        <div class="loading-state">正在加载答案资料……</div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/settings.js') }}"></script>
+{% endblock %}
