@@ -5,7 +5,11 @@ import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from app.api.routes.browser_extension import get_browser_session_manager
+from app.api.routes.browser_extension import (
+    get_browser_disconnect_handler,
+    get_browser_event_dispatcher,
+    get_browser_session_manager,
+)
 from app.main import app
 from app.services.browser_session import BrowserSessionManager
 
@@ -13,7 +17,19 @@ from app.services.browser_session import BrowserSessionManager
 @pytest.fixture
 def protocol_context():
     manager = BrowserSessionManager()
+    async def ignore_event(*_args):
+        return None
+
+    async def ignore_disconnect():
+        return None
+
     app.dependency_overrides[get_browser_session_manager] = lambda: manager
+    app.dependency_overrides[get_browser_event_dispatcher] = (
+        lambda: ignore_event
+    )
+    app.dependency_overrides[get_browser_disconnect_handler] = (
+        lambda: ignore_disconnect
+    )
     with TestClient(app) as client:
         yield client, manager
     app.dependency_overrides.clear()

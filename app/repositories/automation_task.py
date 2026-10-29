@@ -244,3 +244,29 @@ async def transition_automation_task(
     await session.commit()
     await session.refresh(task)
     return task
+
+
+async def pause_running_tasks_for_browser_loss(
+    session: AsyncSession,
+    reason: str,
+) -> list[int]:
+    result = await session.execute(
+        select(ApplicationTask).where(
+            ApplicationTask.mode == "semi_auto",
+            ApplicationTask.status == "running",
+        )
+    )
+    tasks = list(result.scalars().all())
+    paused_ids: list[int] = []
+    for task in tasks:
+        await transition_automation_task(
+            session=session,
+            task=task,
+            new_status="waiting_user",
+            current_step="browser_connection",
+            waiting_reason=reason,
+            error_code=None,
+            message="浏览器连接中断，任务已暂停",
+        )
+        paused_ids.append(task.id)
+    return paused_ids

@@ -1,3 +1,5 @@
+from collections.abc import Awaitable, Callable
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -23,6 +25,11 @@ from app.services.browser_session import (
     PairingCodeError,
     browser_session_manager,
 )
+from app.database.session import AsyncSessionLocal
+from app.repositories.automation_task import (
+    pause_running_tasks_for_browser_loss,
+)
+from app.services.browser_automation import handle_browser_event
 
 
 router = APIRouter(
@@ -32,10 +39,39 @@ router = APIRouter(
 
 MAX_EXTENSION_MESSAGE_BYTES = 64 * 1024
 LOOPBACK_CLIENTS = {"127.0.0.1", "::1", "testclient"}
+BrowserEventDispatcher = Callable[
+    [ProtocolEnvelope, BrowserSessionManager],
+    Awaitable[None],
+]
+BrowserDisconnectHandler = Callable[[], Awaitable[None]]
 
 
 def get_browser_session_manager() -> BrowserSessionManager:
     return browser_session_manager
+
+
+async def dispatch_browser_event(
+    envelope: ProtocolEnvelope,
+    manager: BrowserSessionManager,
+) -> None:
+    async with AsyncSessionLocal() as session:
+        await handle_browser_event(session, envelope, manager)
+
+
+async def pause_tasks_after_browser_disconnect() -> None:
+    async with AsyncSessionLocal() as session:
+        await pause_running_tasks_for_browser_loss(
+            session,
+            "browser_disconnected",
+        )
+
+
+def get_browser_event_dispatcher() -> BrowserEventDispatcher:
+    return dispatch_browser_event
+
+
+def get_browser_disconnect_handler() -> BrowserDisconnectHandler:
+    return pause_tasks_after_browser_disconnect
 
 
 def require_loopback_request(request: Request) -> None:
@@ -89,6 +125,12 @@ async def browser_extension_websocket(
     websocket: WebSocket,
     token: str,
     manager: BrowserSessionManager = Depends(get_browser_session_manager),
+    event_dispatcher: BrowserEventDispatcher = Depends(
+        get_browser_event_dispatcher
+    ),
+    disconnect_handler: BrowserDisconnectHandler = Depends(
+        get_browser_disconnect_handler
+    ),
 ) -> None:
     origin = websocket.headers.get("origin")
     if origin and not origin.startswith("chrome-extension://"):
@@ -146,6 +188,8 @@ async def browser_extension_websocket(
                         )
                         return
                     await manager.authorize_tab(tab)
+                else:
+                    await event_dispatcher(envelope, manager)
 
             await manager.send_command(
                 message_type="ack",
@@ -155,4 +199,8 @@ async def browser_extension_websocket(
     except WebSocketDisconnect:
         pass
     finally:
-        await manager.detach_connection(connection_id)
+        detached_active_connection = await manager.detach_connection(
+            connection_id
+        )
+        if detached_active_connection:
+            await disconnect_handler()

@@ -1,0 +1,309 @@
+from datetime import datetime, timezone
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.database.base import Base
+from app.database.models import (
+    ApplicationAnswerProfile,
+    Job,
+    JobApplication,
+    Resume,
+)
+from app.repositories.automation_task import (
+    create_automation_task,
+    get_automation_task_by_id,
+    pause_running_tasks_for_browser_loss,
+)
+from app.schemas.browser_extension import AuthorizedTabState, ProtocolEnvelope
+from app.services.browser_automation import (
+    BrowserAutomationError,
+    build_fill_plan,
+    handle_browser_event,
+    start_semi_auto_task,
+)
+from app.services.browser_session import BrowserSessionManager
+
+
+MOCK_URL = "http://127.0.0.1:8000/ui/mock-application"
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent: list[dict] = []
+        self.closed: list[tuple[int, str]] = []
+
+    async def send_json(self, payload: dict) -> None:
+        self.sent.append(payload)
+
+    async def close(self, code: int, reason: str) -> None:
+        self.closed.append((code, reason))
+
+
+async def connect_mock_tab(
+    manager: BrowserSessionManager,
+    websocket: FakeWebSocket,
+    *,
+    url: str = MOCK_URL,
+) -> None:
+    challenge = await manager.issue_pairing_code()
+    token = await manager.redeem_pairing_code(challenge.code)
+    await manager.attach_connection(token, websocket)
+    await manager.authorize_tab(
+        AuthorizedTabState(
+            tab_session_id="tab-session-1",
+            tab_id=42,
+            url=url,
+            title="模拟申请",
+            adapter_key="mock",
+            authorized_at=datetime(2026, 10, 29, tzinfo=timezone.utc),
+        )
+    )
+
+
+@pytest.fixture
+async def automation_context(tmp_path):
+    database_url = (
+        "sqlite+aiosqlite:///"
+        f"{(tmp_path / 'browser-automation.db').resolve().as_posix()}"
+    )
+    engine = create_async_engine(database_url)
+    session_factory = async_sessionmaker(
+        bind=engine,
+        expire_on_commit=False,
+    )
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+    async with session_factory() as session:
+        session.add(
+            Resume(
+                resume_name="测试简历",
+                full_name="测试用户",
+                email="user@example.com",
+                phone="13800000000",
+                location="重庆",
+                skills=[],
+                education=[],
+                work_experience=[],
+                project_experience=[],
+                is_default=True,
+            )
+        )
+        session.add(
+            Job(
+                title="Python 开发工程师",
+                company="测试公司",
+                requirements=[],
+                source_url=MOCK_URL,
+                status="collected",
+            )
+        )
+        session.add_all(
+            [
+                ApplicationAnswerProfile(
+                    field_key="portfolio",
+                    value_json="https://portfolio.example",
+                    sensitivity="standard",
+                    auto_fill_allowed=True,
+                ),
+                ApplicationAnswerProfile(
+                    field_key="motivation",
+                    value_json="不能自动填写的求职动机",
+                    sensitivity="personal",
+                    auto_fill_allowed=False,
+                ),
+            ]
+        )
+        await session.commit()
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=1,
+            target_url=MOCK_URL,
+            adapter_key="mock",
+            constraints_json={},
+            max_submissions=None,
+        )
+
+    try:
+        yield session_factory, task.id
+    finally:
+        await engine.dispose()
+
+
+def test_fill_plan_maps_resume_and_allowed_answers_only():
+    resume = Resume(
+        id=7,
+        resume_name="产品简历",
+        full_name="测试用户",
+        email="user@example.com",
+        phone="13800000000",
+        location="重庆",
+        skills=[],
+        education=[],
+        work_experience=[],
+        project_experience=[],
+        is_default=True,
+    )
+    answers = [
+        ApplicationAnswerProfile(
+            field_key="portfolio",
+            value_json="https://portfolio.example",
+            sensitivity="standard",
+            auto_fill_allowed=True,
+        ),
+        ApplicationAnswerProfile(
+            field_key="motivation",
+            value_json="不应自动填写",
+            sensitivity="personal",
+            auto_fill_allowed=False,
+        ),
+    ]
+    fields = [
+        {"name": "full_name", "type": "text", "required": True},
+        {"name": "email", "type": "email", "required": True},
+        {"name": "phone", "type": "tel", "required": True},
+        {"name": "location", "type": "text", "required": True},
+        {"name": "portfolio", "type": "url", "required": False},
+        {"name": "resume", "type": "file", "required": True},
+        {"name": "work_authorization", "type": "select", "required": True},
+        {"name": "sponsorship", "type": "select", "required": True},
+        {"name": "motivation", "type": "textarea", "required": True},
+        {"name": "human_confirmation", "type": "checkbox", "required": True},
+        {"name": "unknown_required", "type": "text", "required": True},
+    ]
+
+    plan = build_fill_plan(resume, answers, fields)
+
+    assert [action["field_name"] for action in plan.actions] == [
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "portfolio",
+        "resume",
+    ]
+    assert plan.actions[-1] == {
+        "field_name": "resume",
+        "action_type": "file",
+        "file_url": "/api/resumes/7/pdf",
+        "file_name": "产品简历.pdf",
+    }
+    assert plan.manual_fields == [
+        "work_authorization",
+        "sponsorship",
+        "motivation",
+        "human_confirmation",
+        "unknown_required",
+    ]
+    assert plan.resume_file_url == "/api/resumes/7/pdf"
+
+
+async def test_start_requires_connected_matching_authorized_tab(
+    automation_context,
+):
+    session_factory, task_id = automation_context
+
+    async with session_factory() as session:
+        task = await get_automation_task_by_id(session, task_id)
+        with pytest.raises(BrowserAutomationError, match="未连接"):
+            await start_semi_auto_task(
+                session,
+                task,
+                BrowserSessionManager(),
+            )
+        assert task.status == "ready"
+
+    mismatch_manager = BrowserSessionManager()
+    mismatch_socket = FakeWebSocket()
+    await connect_mock_tab(
+        mismatch_manager,
+        mismatch_socket,
+        url="http://127.0.0.1:8000/ui/jobs",
+    )
+    async with session_factory() as session:
+        task = await get_automation_task_by_id(session, task_id)
+        with pytest.raises(BrowserAutomationError, match="不一致"):
+            await start_semi_auto_task(session, task, mismatch_manager)
+        assert task.status == "ready"
+
+
+async def test_start_and_form_events_drive_review_state(automation_context):
+    session_factory, task_id = automation_context
+    manager = BrowserSessionManager()
+    websocket = FakeWebSocket()
+    await connect_mock_tab(manager, websocket)
+
+    async with session_factory() as session:
+        task = await get_automation_task_by_id(session, task_id)
+        task = await start_semi_auto_task(session, task, manager)
+        assert task.status == "running"
+        assert websocket.sent[-1]["message_type"] == "inspect_form"
+        assert websocket.sent[-1]["task_id"] == task_id
+
+        inspected = ProtocolEnvelope(
+            message_id="inspected-1",
+            message_type="form_inspected",
+            task_id=task_id,
+            tab_session_id="tab-session-1",
+            timestamp=datetime(2026, 10, 29, tzinfo=timezone.utc),
+            payload={
+                "fields": [
+                    {"name": "full_name", "type": "text", "required": True},
+                    {"name": "resume", "type": "file", "required": True},
+                    {"name": "sponsorship", "type": "select", "required": True},
+                ]
+            },
+        )
+        await handle_browser_event(session, inspected, manager)
+
+        fill_command = websocket.sent[-1]
+        assert fill_command["message_type"] == "fill_form"
+        assert [
+            action["field_name"]
+            for action in fill_command["payload"]["actions"]
+        ] == ["full_name", "resume"]
+        assert fill_command["payload"]["manual_fields"] == ["sponsorship"]
+
+        filled = ProtocolEnvelope(
+            message_id="filled-1",
+            message_type="form_filled",
+            task_id=task_id,
+            tab_session_id="tab-session-1",
+            timestamp=datetime(2026, 10, 29, tzinfo=timezone.utc),
+            payload={"manual_fields": ["sponsorship"]},
+        )
+        await handle_browser_event(session, filled, manager)
+        await session.refresh(task)
+        assert task.status == "waiting_user"
+        assert task.current_step == "review_before_submit"
+        assert task.waiting_reason == "review_before_submit"
+
+
+async def test_browser_loss_pauses_running_task_without_application(
+    automation_context,
+):
+    session_factory, task_id = automation_context
+    manager = BrowserSessionManager()
+    websocket = FakeWebSocket()
+    await connect_mock_tab(manager, websocket)
+
+    async with session_factory() as session:
+        task = await get_automation_task_by_id(session, task_id)
+        await start_semi_auto_task(session, task, manager)
+        paused_ids = await pause_running_tasks_for_browser_loss(
+            session,
+            "browser_disconnected",
+        )
+        await session.refresh(task)
+        application_count = await session.scalar(
+            select(func.count(JobApplication.id))
+        )
+
+    assert paused_ids == [task_id]
+    assert task.status == "waiting_user"
+    assert task.waiting_reason == "browser_disconnected"
+    assert application_count == 0

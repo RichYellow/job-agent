@@ -132,15 +132,16 @@ class BrowserSessionManager:
             )
         return connection_id
 
-    async def detach_connection(self, connection_id: str) -> None:
+    async def detach_connection(self, connection_id: str) -> bool:
         async with self._lock:
             if self._active_connection_id != connection_id:
-                return
+                return False
             self._active_websocket = None
             self._active_connection_id = None
             self._active_token = None
             self._authorized_tab = None
             self._last_heartbeat_at = None
+            return True
 
     async def register_message_id(self, message_id: str) -> bool:
         async with self._lock:

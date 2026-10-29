@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timezone
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
@@ -8,7 +9,10 @@ from sqlalchemy.ext.asyncio import (
 from app.database.base import Base
 from app.database.models import Job, Resume
 from app.database.session import get_db
+from app.api.routes.browser_extension import get_browser_session_manager
 from app.main import app
+from app.schemas.browser_extension import AuthorizedTabState
+from app.services.browser_session import BrowserSessionManager
 from app.repositories.automation_task import (
     AutomationTaskTransitionError,
     append_automation_task_event,
@@ -16,6 +20,38 @@ from app.repositories.automation_task import (
     list_automation_task_events,
     transition_automation_task,
 )
+
+
+MOCK_URL = "http://127.0.0.1:8000/ui/mock-application"
+
+
+class FakeWebSocket:
+    def __init__(self):
+        self.sent = []
+
+    async def send_json(self, payload):
+        self.sent.append(payload)
+
+    async def close(self, code, reason):
+        return None
+
+
+async def connect_mock_tab(manager: BrowserSessionManager) -> FakeWebSocket:
+    websocket = FakeWebSocket()
+    challenge = await manager.issue_pairing_code()
+    token = await manager.redeem_pairing_code(challenge.code)
+    await manager.attach_connection(token, websocket)
+    await manager.authorize_tab(
+        AuthorizedTabState(
+            tab_session_id="api-tab-session",
+            tab_id=7,
+            url=MOCK_URL,
+            title="模拟申请",
+            adapter_key="mock",
+            authorized_at=datetime.now(timezone.utc),
+        )
+    )
+    return websocket
 
 
 @pytest.fixture
@@ -67,13 +103,17 @@ async def automation_task_client(tmp_path):
         async with session_factory() as session:
             yield session
 
+    browser_manager = BrowserSessionManager()
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_browser_session_manager] = (
+        lambda: browser_manager
+    )
     try:
         async with AsyncClient(
             transport=ASGITransport(app=app),
             base_url="http://test",
         ) as client:
-            yield client, session_factory
+            yield client, session_factory, browser_manager
     finally:
         app.dependency_overrides.clear()
         await engine.dispose()
@@ -82,7 +122,7 @@ async def automation_task_client(tmp_path):
 async def test_create_and_get_automation_task(
     automation_task_client,
 ):
-    client, _ = automation_task_client
+    client, _, _ = automation_task_client
     response = await client.post(
         "/api/automation-tasks",
         json={
@@ -114,7 +154,7 @@ async def test_create_and_get_automation_task(
 async def test_rejects_duplicate_active_task(
     automation_task_client,
 ):
-    client, _ = automation_task_client
+    client, _, _ = automation_task_client
     payload = {
         "mode": "semi_auto",
         "resume_id": 1,
@@ -137,7 +177,7 @@ async def test_rejects_duplicate_active_task(
 async def test_automation_task_missing_resources(
     automation_task_client,
 ):
-    client, _ = automation_task_client
+    client, _, _ = automation_task_client
     missing_resume = await client.post(
         "/api/automation-tasks",
         json={
@@ -169,7 +209,7 @@ async def test_automation_task_missing_resources(
 async def test_automation_task_validates_mode_requirements(
     automation_task_client,
 ):
-    client, _ = automation_task_client
+    client, _, _ = automation_task_client
     semi_without_job = await client.post(
         "/api/automation-tasks",
         json={"mode": "semi_auto", "resume_id": 1},
@@ -213,14 +253,16 @@ async def test_automation_task_validates_mode_requirements(
 async def test_automation_task_transitions_and_events(
     automation_task_client,
 ):
-    client, session_factory = automation_task_client
+    client, session_factory, browser_manager = automation_task_client
+    websocket = await connect_mock_tab(browser_manager)
     created = await client.post(
         "/api/automation-tasks",
         json={
             "mode": "semi_auto",
             "resume_id": 1,
             "job_id": 1,
-            "target_url": "https://example.com/apply",
+            "target_url": MOCK_URL,
+            "adapter_key": "mock",
         },
     )
     task_id = created.json()["id"]
@@ -237,6 +279,7 @@ async def test_automation_task_transitions_and_events(
     )
     assert started.status_code == 200
     assert started.json()["status"] == "running"
+    assert websocket.sent[-1]["message_type"] == "inspect_form"
 
     async with session_factory() as session:
         task = await get_automation_task_by_id(session, task_id)
@@ -299,10 +342,37 @@ async def test_automation_task_transitions_and_events(
     assert active_tasks.json() == []
 
 
+async def test_start_rejects_when_browser_is_not_ready(
+    automation_task_client,
+):
+    client, _, _ = automation_task_client
+    created = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 1,
+            "target_url": MOCK_URL,
+            "adapter_key": "mock",
+        },
+    )
+    task_id = created.json()["id"]
+
+    started = await client.post(
+        f"/api/automation-tasks/{task_id}/actions",
+        json={"action": "start"},
+    )
+
+    assert started.status_code == 409
+    assert "未连接" in started.json()["detail"]
+    task = await client.get(f"/api/automation-tasks/{task_id}")
+    assert task.json()["status"] == "ready"
+
+
 async def test_automation_task_events_redact_secrets(
     automation_task_client,
 ):
-    client, session_factory = automation_task_client
+    client, session_factory, _ = automation_task_client
     created = await client.post(
         "/api/automation-tasks",
         json={
