@@ -1,16 +1,26 @@
 import asyncio
 import secrets
+from collections import deque
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from starlette.websockets import WebSocket
 
 from app.schemas.browser_extension import (
+    AuthorizedTabState,
     BrowserConnectionStatus,
     PairingChallenge,
+    ProtocolEnvelope,
 )
 
 
 class PairingCodeError(ValueError):
     """Raised when a browser extension pairing code is invalid."""
+
+
+class InvalidSessionToken(ValueError):
+    """Raised when a browser extension session token is invalid."""
 
 
 NowProvider = Callable[[], datetime]
@@ -34,6 +44,14 @@ class BrowserSessionManager:
         self._pairing_codes: dict[str, datetime] = {}
         self._session_tokens: dict[str, datetime] = {}
         self._lock = asyncio.Lock()
+        self._send_lock = asyncio.Lock()
+        self._active_websocket: WebSocket | None = None
+        self._active_connection_id: str | None = None
+        self._active_token: str | None = None
+        self._authorized_tab: AuthorizedTabState | None = None
+        self._last_heartbeat_at: datetime | None = None
+        self._recent_message_ids: deque[str] = deque(maxlen=1000)
+        self._recent_message_id_set: set[str] = set()
 
     async def issue_pairing_code(self) -> PairingChallenge:
         async with self._lock:
@@ -59,7 +77,118 @@ class BrowserSessionManager:
             return token
 
     async def get_status(self) -> BrowserConnectionStatus:
-        return BrowserConnectionStatus()
+        async with self._lock:
+            return BrowserConnectionStatus(
+                connected=self._active_websocket is not None,
+                authorized_tab=self._authorized_tab,
+                last_heartbeat_at=self._last_heartbeat_at,
+            )
+
+    async def get_token_expiry(self, token: str) -> datetime:
+        async with self._lock:
+            now = self._now()
+            self._discard_expired(now)
+            expires_at = self._session_tokens.get(token)
+            if expires_at is None:
+                raise InvalidSessionToken("浏览器会话令牌无效或已过期")
+            return expires_at
+
+    async def validate_session_token(self, token: str) -> bool:
+        try:
+            await self.get_token_expiry(token)
+        except InvalidSessionToken:
+            return False
+        return True
+
+    async def attach_connection(
+        self,
+        token: str,
+        websocket: WebSocket,
+    ) -> str:
+        old_websocket: WebSocket | None
+        async with self._lock:
+            now = self._now()
+            self._discard_expired(now)
+            if token not in self._session_tokens:
+                raise InvalidSessionToken(
+                    "浏览器会话令牌无效或已过期"
+                )
+
+            old_websocket = self._active_websocket
+            old_token = self._active_token
+            connection_id = uuid4().hex
+            self._active_websocket = websocket
+            self._active_connection_id = connection_id
+            self._active_token = token
+            self._authorized_tab = None
+            self._last_heartbeat_at = None
+            if old_token and old_token != token:
+                self._session_tokens.pop(old_token, None)
+
+        if old_websocket is not None and old_websocket is not websocket:
+            await old_websocket.close(
+                code=4001,
+                reason="新的 JobPilot 扩展连接已建立",
+            )
+        return connection_id
+
+    async def detach_connection(self, connection_id: str) -> None:
+        async with self._lock:
+            if self._active_connection_id != connection_id:
+                return
+            self._active_websocket = None
+            self._active_connection_id = None
+            self._active_token = None
+            self._authorized_tab = None
+            self._last_heartbeat_at = None
+
+    async def register_message_id(self, message_id: str) -> bool:
+        async with self._lock:
+            if message_id in self._recent_message_id_set:
+                return False
+            if len(self._recent_message_ids) == self._recent_message_ids.maxlen:
+                oldest = self._recent_message_ids.popleft()
+                self._recent_message_id_set.discard(oldest)
+            self._recent_message_ids.append(message_id)
+            self._recent_message_id_set.add(message_id)
+            return True
+
+    async def record_heartbeat(self, timestamp: datetime) -> None:
+        async with self._lock:
+            self._last_heartbeat_at = timestamp
+
+    async def authorize_tab(self, tab: AuthorizedTabState) -> None:
+        async with self._lock:
+            self._authorized_tab = tab
+
+    async def send_command(
+        self,
+        message_type: str,
+        task_id: int | None,
+        payload: dict,
+    ) -> str:
+        async with self._lock:
+            websocket = self._active_websocket
+            tab_session_id = (
+                self._authorized_tab.tab_session_id
+                if self._authorized_tab
+                else None
+            )
+        if websocket is None:
+            raise InvalidSessionToken("浏览器扩展未连接")
+
+        message_id = uuid4().hex
+        envelope = ProtocolEnvelope(
+            message_id=message_id,
+            message_type=message_type,
+            task_id=task_id,
+            tab_session_id=tab_session_id,
+            timestamp=self._now(),
+            payload=payload,
+        )
+        async with self._send_lock:
+            await websocket.send_json(envelope.model_dump(mode="json"))
+        return message_id
 
     def _new_pairing_code(self) -> str:
         while True:

@@ -17,6 +17,9 @@ from app.api.routes.answer_profile import (
 from app.api.routes.mock_application import (
     router as mock_application_router,
 )
+from app.api.routes.browser_extension import (
+    router as browser_extension_router,
+)
 from fastapi.staticfiles import StaticFiles
 from app.web.routes import router as web_router
 
@@ -36,6 +39,7 @@ app.include_router(job_application_router)
 app.include_router(automation_task_router)
 app.include_router(answer_profile_router)
 app.include_router(mock_application_router)
+app.include_router(browser_extension_router)
 
 app.mount(
     "/static",
