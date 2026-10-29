@@ -1,13 +1,8 @@
-from datetime import datetime, timezone
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import JobApplication
-from app.schemas.job_application import (
-    JobApplicationCreate,
-    JobApplicationUpdate,
-)
+from app.schemas.job_application import JobApplicationUpdate
 
 
 async def get_application_by_pair(
@@ -23,27 +18,6 @@ async def get_application_by_pair(
     )
 
     return result.scalar_one_or_none()
-
-
-async def create_job_application(
-    session: AsyncSession,
-    data: JobApplicationCreate,
-) -> JobApplication:
-    values = data.model_dump()
-
-    if (
-        values["status"] == "submitted"
-        and values["applied_at"] is None
-    ):
-        values["applied_at"] = datetime.now(timezone.utc)
-
-    application = JobApplication(**values)
-
-    session.add(application)
-    await session.commit()
-    await session.refresh(application)
-
-    return application
 
 
 async def list_job_applications(
@@ -99,13 +73,6 @@ async def update_job_application(
         return None
 
     changes = data.model_dump(exclude_unset=True)
-
-    if (
-        changes.get("status") == "submitted"
-        and application.applied_at is None
-        and "applied_at" not in changes
-    ):
-        changes["applied_at"] = datetime.now(timezone.utc)
 
     for field_name, value in changes.items():
         setattr(application, field_name, value)

@@ -7,6 +7,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.database.base import Base
 from app.database.models import (  # noqa: F401
+    ApplicationTask,
+    ApplicationTaskEvent,
+    ApplicationAnswerProfile,
     Job,
     JobMatch,
     ModelConfig,

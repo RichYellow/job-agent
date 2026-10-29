@@ -22,7 +22,6 @@ from reportlab.platypus import (
 
 from app.database.models import Resume
 
-
 REGULAR_FONT_NAME = "JobPilotRegular"
 BOLD_FONT_NAME = "JobPilotBold"
 

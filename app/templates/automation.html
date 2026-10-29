@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/settings.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="automation-page">
+    <section class="automation-hero panel">
+        <div>
+            <span class="feature-tag">APPLICATION AUTOMATION</span>
+            <h2>自动投递中心</h2>
+            <p>配置半自动或实验性全自动任务；提交成功前不会生成投递记录。</p>
+        </div>
+        <div class="browser-status-card">
+            <span>浏览器连接</span>
+            <strong id="browser-connection-status">未连接</strong>
+            <small>真实浏览器控制将在下一阶段接入</small>
+        </div>
+    </section>
+
+    <section class="automation-grid">
+        <article class="panel automation-config-panel">
+            <div class="panel-header">
+                <h3>新建任务</h3>
+                <p>半自动投递由系统填写、用户最终提交；全自动投递暂为实验性功能。</p>
+            </div>
+
+            <form id="automation-form" class="form-stack">
+                <fieldset class="automation-mode-picker">
+                    <legend>投递模式</legend>
+                    <label>
+                        <input type="radio" name="automation-mode" value="semi_auto" checked>
+                        <span><strong>半自动投递</strong><small>当前优先建设的稳定模式</small></span>
+                    </label>
+                    <label>
+                        <input type="radio" name="automation-mode" value="full_auto">
+                        <span><strong>全自动投递</strong><small>实验性功能，暂不执行真实网站操作</small></span>
+                    </label>
+                </fieldset>
+
+                <label class="field">
+                    <span>使用简历</span>
+                    <select id="automation-resume" required>
+                        <option value="">请选择简历</option>
+                    </select>
+                </label>
+
+                <section id="semi-auto-fields" class="automation-mode-fields">
+                    <label class="field">
+                        <span>目标岗位</span>
+                        <select id="automation-job">
+                            <option value="">请选择岗位</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>当前申请页面</span>
+                        <input id="automation-target-url" type="url" maxlength="1000" placeholder="https://...">
+                    </label>
+                </section>
+
+                <section id="full-auto-fields" class="automation-mode-fields" hidden>
+                    <h4>岗位约束</h4>
+                    <div class="automation-constraint-grid">
+                        <label class="field"><span>目标关键词</span><input id="constraint-include" placeholder="Python, AI Agent"></label>
+                        <label class="field"><span>排除关键词</span><input id="constraint-exclude" placeholder="销售, 外包"></label>
+                        <label class="field"><span>城市</span><input id="constraint-locations" placeholder="重庆, 成都"></label>
+                        <label class="field"><span>远程要求</span><select id="constraint-remote"><option value="">不限</option><option value="remote">远程</option><option value="hybrid">混合</option><option value="onsite">现场</option></select></label>
+                        <label class="field"><span>最低薪资</span><input id="constraint-salary-min" type="number" min="0"></label>
+                        <label class="field"><span>最高薪资</span><input id="constraint-salary-max" type="number" min="0"></label>
+                        <label class="field"><span>公司黑名单</span><input id="constraint-companies" placeholder="公司名称，用逗号分隔"></label>
+                        <label class="field"><span>发布时间范围（天）</span><input id="constraint-days" type="number" min="1"></label>
+                    </div>
+                    <label class="field">
+                        <span>单次最大投递数量</span>
+                        <input id="automation-max-submissions" type="number" min="1" value="5">
+                    </label>
+                    <p class="automation-experimental-note">实验性功能：当前只保存约束配置，不会接管真实招聘网站。</p>
+                </section>
+
+                <div id="automation-form-message" class="form-message"></div>
+                <button id="automation-save" class="button button-primary" type="submit">保存半自动任务</button>
+            </form>
+        </article>
+
+        <article class="panel automation-task-panel">
+            <div class="panel-header-row">
+                <div class="panel-header">
+                    <h3>任务状态</h3>
+                    <p>运行、等待用户和终止状态均保留在这里。</p>
+                </div>
+                <button id="automation-refresh" class="button button-secondary" type="button">刷新</button>
+            </div>
+            <div id="automation-task-list" class="automation-task-list">
+                <div class="loading-state">正在加载任务……</div>
+            </div>
+            <div id="automation-event-list" class="automation-event-list" hidden></div>
+        </article>
+    </section>
+
+    <section id="common-answers" class="automation-answers">
+        <header class="settings-header">
+            <span class="feature-tag">COMMON ANSWERS</span>
+            <h2>常用回答</h2>
+            <p>简历中已有的信息优先从简历读取；这里只保存额外确认的信息，敏感字段仍需人工处理。</p>
+        </header>
+        <div id="answer-profile-message" class="form-message settings-message"></div>
+        <div id="answer-profile-list" class="answer-profile-list">
+            <div class="loading-state">正在加载常用回答……</div>
+        </div>
+    </section>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/settings.js') }}"></script>
+<script src="{{ url_for('static', path='js/automation.js') }}"></script>
+{% endblock %}

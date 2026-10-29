@@ -1,0 +1,220 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database.session import get_db
+from app.repositories.automation_task import (
+    ActiveAutomationTaskError,
+    AutomationTaskTransitionError,
+    create_automation_task,
+    get_automation_task_by_id,
+    list_automation_tasks,
+    list_automation_task_events,
+    transition_automation_task,
+)
+from app.repositories.job import get_job_by_id
+from app.repositories.resume import get_resume_by_id
+from app.schemas.automation_task import (
+    AutomationTaskAction,
+    AutomationTaskCreate,
+    AutomationTaskEventResponse,
+    AutomationTaskResponse,
+)
+
+
+router = APIRouter(tags=["automation-tasks"])
+
+
+@router.post(
+    "/api/automation-tasks",
+    response_model=AutomationTaskResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_automation_task_endpoint(
+    request: AutomationTaskCreate,
+    session: AsyncSession = Depends(get_db),
+) -> AutomationTaskResponse:
+    resume = await get_resume_by_id(
+        session,
+        request.resume_id,
+    )
+    if resume is None:
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在",
+        )
+
+    job = None
+    if request.job_id is not None:
+        job = await get_job_by_id(session, request.job_id)
+        if job is None:
+            raise HTTPException(
+                status_code=404,
+                detail="岗位不存在",
+            )
+
+    target_url = request.target_url
+    if target_url is None and job is not None:
+        target_url = job.source_url
+
+    try:
+        task = await create_automation_task(
+            session=session,
+            mode=request.mode,
+            resume_id=request.resume_id,
+            job_id=request.job_id,
+            target_url=target_url,
+            adapter_key=request.adapter_key,
+            constraints_json=request.constraints.model_dump(
+                exclude_defaults=True
+            ),
+            max_submissions=request.max_submissions,
+        )
+    except ActiveAutomationTaskError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="该简历和岗位已有进行中的自动化任务",
+        ) from exc
+
+    return AutomationTaskResponse.model_validate(task)
+
+
+@router.get(
+    "/api/automation-tasks",
+    response_model=list[AutomationTaskResponse],
+)
+async def list_automation_tasks_endpoint(
+    include_terminal: bool = Query(default=False),
+    session: AsyncSession = Depends(get_db),
+) -> list[AutomationTaskResponse]:
+    tasks = await list_automation_tasks(
+        session,
+        include_terminal=include_terminal,
+    )
+    return [
+        AutomationTaskResponse.model_validate(task)
+        for task in tasks
+    ]
+
+
+@router.get(
+    "/api/automation-tasks/{task_id}",
+    response_model=AutomationTaskResponse,
+)
+async def get_automation_task_endpoint(
+    task_id: int,
+    session: AsyncSession = Depends(get_db),
+) -> AutomationTaskResponse:
+    task = await get_automation_task_by_id(session, task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="自动化任务不存在",
+        )
+    return AutomationTaskResponse.model_validate(task)
+
+
+@router.get(
+    "/api/automation-tasks/{task_id}/events",
+    response_model=list[AutomationTaskEventResponse],
+)
+async def list_automation_task_events_endpoint(
+    task_id: int,
+    session: AsyncSession = Depends(get_db),
+) -> list[AutomationTaskEventResponse]:
+    task = await get_automation_task_by_id(session, task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="自动化任务不存在",
+        )
+    events = await list_automation_task_events(session, task_id)
+    return [
+        AutomationTaskEventResponse.model_validate(event)
+        for event in events
+    ]
+
+
+@router.post(
+    "/api/automation-tasks/{task_id}/actions",
+    response_model=AutomationTaskResponse,
+)
+async def automation_task_action_endpoint(
+    task_id: int,
+    request: AutomationTaskAction,
+    session: AsyncSession = Depends(get_db),
+) -> AutomationTaskResponse:
+    task = await get_automation_task_by_id(session, task_id)
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="自动化任务不存在",
+        )
+    try:
+        if request.action == "start":
+            if task.status not in {"draft", "ready"}:
+                raise AutomationTaskTransitionError(
+                    "只有草稿或就绪任务可以启动"
+                )
+            if task.status == "draft":
+                task = await transition_automation_task(
+                    session=session,
+                    task=task,
+                    new_status="ready",
+                    current_step="prepared",
+                    waiting_reason=None,
+                    error_code=None,
+                    message="任务准备完成",
+                )
+            task = await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="running",
+                current_step="starting",
+                waiting_reason=None,
+                error_code=None,
+                message="任务已启动",
+            )
+        elif request.action == "continue":
+            if task.status != "waiting_user":
+                raise AutomationTaskTransitionError(
+                    "只有等待用户处理的任务可以继续"
+                )
+            task = await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="running",
+                current_step="resuming",
+                waiting_reason=None,
+                error_code=None,
+                message="用户已处理，任务继续",
+            )
+        elif request.action == "skip":
+            if task.status != "waiting_user":
+                raise AutomationTaskTransitionError(
+                    "只有等待用户处理的任务可以跳过"
+                )
+            task = await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="skipped",
+                current_step="skipped",
+                waiting_reason=None,
+                error_code=None,
+                message="用户已跳过当前任务",
+            )
+        else:
+            task = await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="cancelled",
+                current_step="cancelled",
+                waiting_reason=None,
+                error_code=None,
+                message="用户已终止任务",
+            )
+    except AutomationTaskTransitionError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+    return AutomationTaskResponse.model_validate(task)

@@ -1,0 +1,342 @@
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import (
+    async_sessionmaker,
+    create_async_engine,
+)
+
+from app.database.base import Base
+from app.database.models import Job, Resume
+from app.database.session import get_db
+from app.main import app
+from app.repositories.automation_task import (
+    AutomationTaskTransitionError,
+    append_automation_task_event,
+    get_automation_task_by_id,
+    list_automation_task_events,
+    transition_automation_task,
+)
+
+
+@pytest.fixture
+async def automation_task_client(tmp_path):
+    database_path = tmp_path / "test_automation_task.db"
+    database_url = (
+        f"sqlite+aiosqlite:///{database_path.resolve().as_posix()}"
+    )
+    engine = create_async_engine(database_url)
+    session_factory = async_sessionmaker(
+        bind=engine,
+        expire_on_commit=False,
+    )
+
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+    async with session_factory() as session:
+        session.add(
+            Resume(
+                resume_name="测试简历",
+                full_name="测试用户",
+                skills=[],
+                education=[],
+                work_experience=[],
+                project_experience=[],
+                is_default=True,
+            )
+        )
+        session.add_all(
+            [
+                Job(
+                    title="Python 开发工程师",
+                    company="测试公司",
+                    requirements=[],
+                    status="collected",
+                ),
+                Job(
+                    title="AI Agent 工程师",
+                    company="示例公司",
+                    requirements=[],
+                    status="collected",
+                ),
+            ]
+        )
+        await session.commit()
+
+    async def override_get_db():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            yield client, session_factory
+    finally:
+        app.dependency_overrides.clear()
+        await engine.dispose()
+
+
+async def test_create_and_get_automation_task(
+    automation_task_client,
+):
+    client, _ = automation_task_client
+    response = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 1,
+            "target_url": "https://example.com/apply",
+            "adapter_key": "example",
+        },
+    )
+    assert response.status_code == 201
+    payload = response.json()
+    assert "application_id" not in payload
+    assert payload["mode"] == "semi_auto"
+    assert payload["resume_id"] == 1
+    assert payload["job_id"] == 1
+    assert payload["status"] == "ready"
+    assert payload["target_url"] == "https://example.com/apply"
+    assert payload["adapter_key"] == "example"
+    assert payload["constraints"] == {}
+
+    get_response = await client.get(
+        f"/api/automation-tasks/{payload['id']}"
+    )
+    assert get_response.status_code == 200
+    assert get_response.json() == payload
+
+
+async def test_rejects_duplicate_active_task(
+    automation_task_client,
+):
+    client, _ = automation_task_client
+    payload = {
+        "mode": "semi_auto",
+        "resume_id": 1,
+        "job_id": 1,
+        "target_url": "https://example.com/apply",
+    }
+    first = await client.post(
+        "/api/automation-tasks",
+        json=payload,
+    )
+    assert first.status_code == 201
+
+    duplicate = await client.post(
+        "/api/automation-tasks",
+        json=payload,
+    )
+    assert duplicate.status_code == 409
+
+
+async def test_automation_task_missing_resources(
+    automation_task_client,
+):
+    client, _ = automation_task_client
+    missing_resume = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 999,
+            "job_id": 1,
+            "target_url": "https://example.com/apply",
+        },
+    )
+    assert missing_resume.status_code == 404
+
+    missing_job = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 999,
+            "target_url": "https://example.com/apply",
+        },
+    )
+    assert missing_job.status_code == 404
+
+    missing_task = await client.get(
+        "/api/automation-tasks/999"
+    )
+    assert missing_task.status_code == 404
+
+
+async def test_automation_task_validates_mode_requirements(
+    automation_task_client,
+):
+    client, _ = automation_task_client
+    semi_without_job = await client.post(
+        "/api/automation-tasks",
+        json={"mode": "semi_auto", "resume_id": 1},
+    )
+    assert semi_without_job.status_code == 422
+
+    full_without_limit = await client.post(
+        "/api/automation-tasks",
+        json={"mode": "full_auto", "resume_id": 1},
+    )
+    assert full_without_limit.status_code == 422
+
+    full_with_zero_limit = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "full_auto",
+            "resume_id": 1,
+            "max_submissions": 0,
+        },
+    )
+    assert full_with_zero_limit.status_code == 422
+
+    valid_full = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "full_auto",
+            "resume_id": 1,
+            "adapter_key": "experimental",
+            "max_submissions": 5,
+            "constraints": {
+                "include_keywords": ["Python"],
+                "locations": ["重庆"],
+            },
+        },
+    )
+    assert valid_full.status_code == 201
+    assert valid_full.json()["max_submissions"] == 5
+    assert valid_full.json()["constraints"]["locations"] == ["重庆"]
+
+
+async def test_automation_task_transitions_and_events(
+    automation_task_client,
+):
+    client, session_factory = automation_task_client
+    created = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 1,
+            "target_url": "https://example.com/apply",
+        },
+    )
+    task_id = created.json()["id"]
+
+    invalid = await client.post(
+        f"/api/automation-tasks/{task_id}/actions",
+        json={"action": "continue"},
+    )
+    assert invalid.status_code == 409
+
+    started = await client.post(
+        f"/api/automation-tasks/{task_id}/actions",
+        json={"action": "start"},
+    )
+    assert started.status_code == 200
+    assert started.json()["status"] == "running"
+
+    async with session_factory() as session:
+        task = await get_automation_task_by_id(session, task_id)
+        with pytest.raises(AutomationTaskTransitionError):
+            await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="waiting_user",
+                current_step="captcha",
+                waiting_reason=None,
+                error_code=None,
+                message="等待用户处理",
+            )
+        task = await transition_automation_task(
+            session=session,
+            task=task,
+            new_status="waiting_user",
+            current_step="captcha",
+            waiting_reason="captcha_required",
+            error_code=None,
+            message="等待用户处理验证码",
+        )
+        assert task.waiting_reason == "captcha_required"
+
+    events = await client.get(
+        f"/api/automation-tasks/{task_id}/events"
+    )
+    assert events.status_code == 200
+    payload = events.json()
+    assert [event["sequence"] for event in payload] == [1, 2, 3]
+    assert payload[-1]["metadata_json"]["to_status"] == "waiting_user"
+
+    active_tasks = await client.get(
+        "/api/automation-tasks"
+    )
+    assert active_tasks.status_code == 200
+    assert active_tasks.json()[0]["id"] == task_id
+
+    resumed = await client.post(
+        f"/api/automation-tasks/{task_id}/actions",
+        json={"action": "continue"},
+    )
+    assert resumed.status_code == 200
+
+    cancelled = await client.post(
+        f"/api/automation-tasks/{task_id}/actions",
+        json={"action": "cancel"},
+    )
+    assert cancelled.status_code == 200
+
+    terminal_transition = await client.post(
+        f"/api/automation-tasks/{task_id}/actions",
+        json={"action": "start"},
+    )
+    assert terminal_transition.status_code == 409
+
+    active_tasks = await client.get(
+        "/api/automation-tasks"
+    )
+    assert active_tasks.json() == []
+
+
+async def test_automation_task_events_redact_secrets(
+    automation_task_client,
+):
+    client, session_factory = automation_task_client
+    created = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 1,
+            "target_url": "https://example.com/apply",
+        },
+    )
+    task_id = created.json()["id"]
+
+    async with session_factory() as session:
+        await append_automation_task_event(
+            session,
+            task_id,
+            "diagnostic",
+            "测试脱敏",
+            {
+                "api_key": "sk-secret",
+                "nested": {
+                    "token": "token-value",
+                    "cookie": "session=value",
+                    "secret": "hidden",
+                    "safe": "visible",
+                },
+            },
+        )
+        events = await list_automation_task_events(session, task_id)
+
+    metadata = events[-1].metadata_json
+    assert metadata["api_key"] == "[REDACTED]"
+    assert metadata["nested"] == {
+        "token": "[REDACTED]",
+        "cookie": "[REDACTED]",
+        "secret": "[REDACTED]",
+        "safe": "visible",
+    }

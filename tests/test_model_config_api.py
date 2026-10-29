@@ -204,3 +204,38 @@ async def test_llm_api_uses_database_model_config(
         mocked_request.calls[0].request.content
     )
     assert request_body["model"] == "database-model"
+
+
+async def test_settings_page_shows_model_configuration(api_client):
+    client, _ = api_client
+    response = await client.get("/ui/settings")
+    assert response.status_code == 200
+    assert "大模型与 API 设置" in response.text
+    assert "js/model_settings.js" in response.text
+
+
+async def test_update_model_config_creates_missing_config_and_api_key(
+    api_client,
+    monkeypatch,
+    tmp_path,
+):
+    client, _ = api_client
+    env_path = tmp_path / ".env"
+    monkeypatch.setattr(
+        "app.services.env_config.ENV_FILE_PATH",
+        env_path,
+    )
+
+    response = await client.put(
+        "/api/model-config",
+        json={
+            "base_url": "https://api.example.com/v1",
+            "model_name": "example-model",
+            "api_key": "secret-test-key",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["api_key_configured"] is True
+    assert "secret-test-key" not in response.text
+    assert "secret-test-key" in env_path.read_text(encoding="utf-8")

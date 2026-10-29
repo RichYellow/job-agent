@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ resume.resume_name }}</title>
+
+    <style>
+        {{ pdf_css | safe }}
+        {{ layout_css | safe }}
+    </style>
+</head>
+
+<body>
+<main class="resume-page">
+    <header class="resume-header">
+        <h1>{{ resume.full_name }}</h1>
+
+        {% if resume.target_position %}
+        <p class="target-position">
+            {{ resume.target_position }}
+        </p>
+        {% endif %}
+
+        <div class="contact-list">
+            {% if resume.phone %}
+            <span>{{ resume.phone }}</span>
+            {% endif %}
+
+            {% if resume.email %}
+            <span>{{ resume.email }}</span>
+            {% endif %}
+
+            {% if resume.location %}
+            <span>{{ resume.location }}</span>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if resume.summary %}
+    <section class="resume-section">
+        <h2>个人概述</h2>
+        <p class="summary-text">
+            {{ resume.summary }}
+        </p>
+    </section>
+    {% endif %}
+
+    {% if resume.skills %}
+    <section class="resume-section">
+        <h2>专业技能</h2>
+
+        <div class="skill-list">
+            {% for skill in resume.skills %}
+            <span class="skill-item">{{ skill }}</span>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if resume.education %}
+    <section class="resume-section">
+        <h2>教育经历</h2>
+
+        {% for item in resume.education %}
+        <article class="resume-entry education-entry">
+            <div class="entry-heading">
+                <div>
+                    <h3>{{ item.school }}</h3>
+
+                    <p class="entry-subtitle">
+                        {% if item.major %}
+                            {{ item.major }}
+                        {% endif %}
+
+                        {% if item.degree %}
+                            · {{ item.degree }}
+                        {% endif %}
+                    </p>
+                </div>
+
+                {% if item.start_date or item.end_date %}
+                <span class="entry-date">
+                    {{ item.start_date or "" }}
+                    {% if item.start_date and item.end_date %}
+                        –
+                    {% endif %}
+                    {{ item.end_date or "" }}
+                </span>
+                {% endif %}
+            </div>
+
+            {% if item.description %}
+           <p class="entry-description">
+                {{ highlight_text(
+                    item.description,
+                    highlight_keywords
+                ) }}
+            </p>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if resume.work_experience %}
+    <section class="resume-section">
+        <h2>工作经历</h2>
+
+        {% for item in resume.work_experience %}
+        <article class="resume-entry work-entry">
+            <div class="entry-heading">
+                <div>
+                    <h3>{{ item.company }}</h3>
+                    <p class="entry-subtitle">
+                        {{ item.position }}
+                    </p>
+                </div>
+
+                {% if item.start_date or item.end_date %}
+                <span class="entry-date">
+                    {{ item.start_date or "" }}
+                    {% if item.start_date and item.end_date %}
+                        –
+                    {% endif %}
+                    {{ item.end_date or "" }}
+                </span>
+                {% endif %}
+            </div>
+
+            {% if item.description %}
+            <p class="entry-description">
+                {{ highlight_text(
+                    item.description,
+                    highlight_keywords
+                ) }}
+            </p>
+            {% endif %}
+
+            {% if item.achievements %}
+            <ul class="achievement-list">
+                {% for achievement in item.achievements %}
+                <li>
+                    {{ highlight_text(
+                        achievement,
+                        highlight_keywords
+                    ) }}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if resume.project_experience %}
+    <section class="resume-section">
+        <h2>项目经历</h2>
+
+        {% for item in resume.project_experience %}
+        <article class="resume-entry project-entry">
+            <div class="entry-heading">
+                <div>
+                    <h3>{{ item.name }}</h3>
+
+                    {% if item.role %}
+                    <p class="entry-subtitle">
+                        {{ item.role }}
+                    </p>
+                    {% endif %}
+                </div>
+
+                {% if item.start_date or item.end_date %}
+                <span class="entry-date">
+                    {{ item.start_date or "" }}
+                    {% if item.start_date and item.end_date %}
+                        –
+                    {% endif %}
+                    {{ item.end_date or "" }}
+                </span>
+                {% endif %}
+            </div>
+
+            {% if item.technologies %}
+            <p class="technology-list">
+                <strong>技术栈：</strong>
+                 {{ item.technologies | join("、") }}
+            </p>
+            {% endif %}
+
+            {% if item.description %}
+            <p class="entry-description">
+                {{ highlight_text(
+                    item.description,
+                    highlight_keywords
+                ) }}
+            </p>
+            {% endif %}
+
+            {% if item.achievements %}
+            <ul class="achievement-list">
+                {% for achievement in item.achievements %}
+                <li>
+                    {{ highlight_text(
+                        achievement,
+                        highlight_keywords
+                    ) }}
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </article>
+        {% endfor %}
+    </section>
+    {% endif %}
+</main>
+</body>
+</html>

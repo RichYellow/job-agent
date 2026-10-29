@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.session import get_db
 from app.repositories.job import get_job_by_id
 from app.repositories.job_application import (
-    create_job_application,
     delete_job_application,
     get_application_by_pair,
     get_job_application_by_id,
@@ -21,9 +20,12 @@ from app.repositories.job_application import (
 from app.repositories.resume import get_resume_by_id
 from app.schemas.job_application import (
     ApplicationStatus,
-    JobApplicationCreate,
     JobApplicationResponse,
     JobApplicationUpdate,
+    ManualJobApplicationCreate,
+)
+from app.services.application_submission import (
+    create_confirmed_application,
 )
 
 
@@ -39,7 +41,7 @@ router = APIRouter(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_job_application_endpoint(
-    request: JobApplicationCreate,
+    request: ManualJobApplicationCreate,
     session: AsyncSession = Depends(get_db),
 ) -> JobApplicationResponse:
     resume = await get_resume_by_id(
@@ -76,9 +78,16 @@ async def create_job_application_endpoint(
             detail="该简历已经存在此岗位的投递记录",
         )
 
-    application = await create_job_application(
-        session,
-        request,
+    application, _ = await create_confirmed_application(
+        session=session,
+        resume_id=request.resume_id,
+        job_id=request.job_id,
+        source="manual",
+        channel=request.channel,
+        applied_at=request.applied_at,
+        application_url=request.application_url,
+        cover_letter=request.cover_letter,
+        notes=request.notes,
     )
 
     return JobApplicationResponse.model_validate(application)

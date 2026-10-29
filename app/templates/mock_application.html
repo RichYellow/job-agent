@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block page_styles %}
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', path='css/mock_application.css') }}"
+>
+{% endblock %}
+
+{% block content %}
+<section class="mock-page">
+    <header class="mock-header">
+        <span class="feature-tag">LOCAL TEST SITE</span>
+        <h2>示例科技招聘申请</h2>
+        <p>该页面仅用于 JobPilot 自动填写测试，不会向外部站点发送数据。</p>
+    </header>
+
+    <ol class="mock-progress" aria-label="申请进度">
+        <li class="active" data-progress-step="1">基本信息</li>
+        <li data-progress-step="2">资格与附件</li>
+        <li data-progress-step="3">确认提交</li>
+    </ol>
+
+    <form id="mock-application-form" class="mock-form">
+        <section class="mock-step active" data-form-step="1">
+            <h3>基本信息</h3>
+            <div class="mock-grid">
+                <label class="field">
+                    <span>姓名</span>
+                    <input name="full_name" autocomplete="name" required>
+                </label>
+                <label class="field">
+                    <span>邮箱</span>
+                    <input name="email" type="email" autocomplete="email" required>
+                </label>
+                <label class="field">
+                    <span>联系电话</span>
+                    <input name="phone" type="tel" autocomplete="tel" required>
+                </label>
+                <label class="field">
+                    <span>所在地</span>
+                    <input name="location" autocomplete="address-level2" required>
+                </label>
+            </div>
+        </section>
+
+        <section class="mock-step" data-form-step="2" hidden>
+            <h3>资格与附件</h3>
+            <label class="field">
+                <span>工作许可情况</span>
+                <select name="work_authorization" required>
+                    <option value="">请选择</option>
+                    <option value="authorized">已具备工作许可</option>
+                    <option value="not_authorized">暂不具备工作许可</option>
+                </select>
+            </label>
+
+            <fieldset class="mock-fieldset">
+                <legend>是否需要签证支持</legend>
+                <label><input type="radio" name="sponsorship" value="yes" required> 是</label>
+                <label><input type="radio" name="sponsorship" value="no"> 否</label>
+            </fieldset>
+
+            <fieldset class="mock-fieldset">
+                <legend>技能标签</legend>
+                <label><input type="checkbox" name="skills" value="python"> Python</label>
+                <label><input type="checkbox" name="skills" value="fastapi"> FastAPI</label>
+                <label><input type="checkbox" name="skills" value="llm"> LLM</label>
+            </fieldset>
+
+            <label class="field">
+                <span>上传简历</span>
+                <input name="resume" type="file" accept=".pdf,.docx" required>
+            </label>
+        </section>
+
+        <section class="mock-step" data-form-step="3" hidden>
+            <h3>确认提交</h3>
+            <label class="field">
+                <span>为什么适合这个岗位</span>
+                <textarea name="motivation" minlength="10" maxlength="2000" required></textarea>
+            </label>
+
+            <div class="mock-human-check">
+                <strong>人工验证占位</strong>
+                <p>自动化流程必须在这里暂停，等待用户手动确认。</p>
+                <label>
+                    <input name="human_confirmation" type="checkbox" value="true" required>
+                    我已人工确认，可以提交模拟申请
+                </label>
+            </div>
+        </section>
+
+        <div id="mock-message" class="form-message"></div>
+
+        <footer class="mock-actions">
+            <button id="mock-back" class="button button-secondary" type="button" hidden>上一步</button>
+            <button id="mock-next" class="button button-primary" type="button">下一步</button>
+            <button id="mock-submit" class="button button-primary" type="submit" hidden>提交模拟申请</button>
+        </footer>
+    </form>
+
+    <section id="mock-success" class="mock-success" hidden>
+        <h3>模拟申请提交成功</h3>
+        <p id="mock-success-detail"></p>
+    </section>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/mock_application.js') }}"></script>
+{% endblock %}

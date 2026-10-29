@@ -273,6 +273,22 @@
     color: #b42318;
 }
 
+.application-automation-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    color: #667085;
+    font-size: 12px;
+}
+
+.application-automation-status strong {
+    padding: 4px 8px;
+    border-radius: 999px;
+    color: #315bc7;
+    background: #e9efff;
+}
+
 .application-card-footer {
     display: flex;
     align-items: center;
@@ -310,6 +326,11 @@
 .application-action-next {
     color: #6941c6;
     background: #f0e9ff;
+}
+
+.application-action-automation {
+    color: #175cd3;
+    background: #eaf2ff;
 }
 
 .application-action-delete {
