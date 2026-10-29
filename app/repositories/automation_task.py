@@ -28,6 +28,7 @@ ALLOWED_TRANSITIONS = {
     },
     "waiting_user": {
         "running",
+        "succeeded",
         "skipped",
         "cancelled",
     },

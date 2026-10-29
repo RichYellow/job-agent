@@ -16,6 +16,7 @@ from app.repositories.automation_task import (
     get_automation_task_by_id,
     pause_running_tasks_for_browser_loss,
 )
+from app.repositories.job import get_job_by_id
 from app.schemas.browser_extension import AuthorizedTabState, ProtocolEnvelope
 from app.services.browser_automation import (
     BrowserAutomationError,
@@ -307,3 +308,140 @@ async def test_browser_loss_pauses_running_task_without_application(
     assert task.status == "waiting_user"
     assert task.waiting_reason == "browser_disconnected"
     assert application_count == 0
+
+
+async def move_task_to_review(
+    session,
+    task_id: int,
+    manager: BrowserSessionManager,
+):
+    task = await get_automation_task_by_id(session, task_id)
+    await start_semi_auto_task(session, task, manager)
+    await handle_browser_event(
+        session,
+        ProtocolEnvelope(
+            message_id="filled-for-review",
+            message_type="form_filled",
+            task_id=task_id,
+            tab_session_id="tab-session-1",
+            timestamp=datetime(2026, 10, 29, tzinfo=timezone.utc),
+            payload={"manual_fields": ["human_confirmation"]},
+        ),
+        manager,
+    )
+    await session.refresh(task)
+    return task
+
+
+def submission_event(
+    task_id: int,
+    *,
+    message_id: str = "submission-1",
+    tab_session_id: str = "tab-session-1",
+    url: str = MOCK_URL,
+) -> ProtocolEnvelope:
+    return ProtocolEnvelope(
+        message_id=message_id,
+        message_type="submission_confirmed",
+        task_id=task_id,
+        tab_session_id=tab_session_id,
+        timestamp=datetime(2026, 10, 29, tzinfo=timezone.utc),
+        payload={"url": url},
+    )
+
+
+async def test_confirmed_submission_creates_one_idempotent_application(
+    automation_context,
+):
+    session_factory, task_id = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(manager, FakeWebSocket())
+
+    async with session_factory() as session:
+        task = await move_task_to_review(session, task_id, manager)
+        await handle_browser_event(
+            session,
+            submission_event(task_id),
+            manager,
+        )
+        await session.refresh(task)
+        assert task.status == "succeeded"
+        assert task.current_step == "submission_confirmed"
+        assert task.success_count == 1
+
+        application = await session.scalar(select(JobApplication))
+        assert application is not None
+        assert application.status == "submitted"
+        assert application.source == "semi_auto"
+        assert application.channel == "mock-extension"
+        assert application.application_url == MOCK_URL
+        assert application.idempotency_key == (
+            f"automation-task:{task_id}:submission"
+        )
+
+        await handle_browser_event(
+            session,
+            submission_event(task_id),
+            manager,
+        )
+        await handle_browser_event(
+            session,
+            submission_event(task_id, message_id="submission-2"),
+            manager,
+        )
+        application_count = await session.scalar(
+            select(func.count(JobApplication.id))
+        )
+        assert application_count == 1
+
+
+async def test_confirmed_submission_rejects_mismatched_context(
+    automation_context,
+):
+    session_factory, task_id = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(manager, FakeWebSocket())
+
+    async with session_factory() as session:
+        await move_task_to_review(session, task_id, manager)
+        with pytest.raises(BrowserAutomationError, match="不存在"):
+            await handle_browser_event(
+                session,
+                submission_event(task_id + 999),
+                manager,
+            )
+        with pytest.raises(BrowserAutomationError, match="会话不匹配"):
+            await handle_browser_event(
+                session,
+                submission_event(
+                    task_id,
+                    message_id="wrong-tab",
+                    tab_session_id="another-tab",
+                ),
+                manager,
+            )
+        with pytest.raises(BrowserAutomationError, match="地址不一致"):
+            await handle_browser_event(
+                session,
+                submission_event(
+                    task_id,
+                    message_id="wrong-url",
+                    url="http://127.0.0.1:8000/ui/jobs",
+                ),
+                manager,
+            )
+
+        job = await get_job_by_id(session, 1)
+        job.source_url = "http://127.0.0.1:8000/ui/jobs"
+        await session.commit()
+        with pytest.raises(BrowserAutomationError, match="岗位.*不一致"):
+            await handle_browser_event(
+                session,
+                submission_event(task_id, message_id="wrong-job"),
+                manager,
+            )
+
+        application_count = await session.scalar(
+            select(func.count(JobApplication.id))
+        )
+        assert application_count == 0

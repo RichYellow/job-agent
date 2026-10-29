@@ -194,6 +194,9 @@ test("submission observer reports visible success only once", () => {
     assert.equal(calls, 0);
     success.hidden = false;
     observerCallback();
+    assert.equal(calls, 0);
+    success.dataset.submissionStatus = "confirmed";
+    observerCallback();
     observerCallback();
 
     assert.equal(calls, 1);

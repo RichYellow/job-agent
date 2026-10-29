@@ -136,7 +136,12 @@
         let reported = false;
         const check = () => {
             const success = document.getElementById("mock-success");
-            if (!reported && success && success.hidden === false) {
+            if (
+                !reported &&
+                success &&
+                success.hidden === false &&
+                success.dataset?.submissionStatus === "confirmed"
+            ) {
                 reported = true;
                 callback();
             }

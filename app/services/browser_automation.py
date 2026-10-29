@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +21,9 @@ from app.schemas.browser_extension import ProtocolEnvelope
 from app.services.browser_session import (
     BrowserSessionManager,
     InvalidSessionToken,
+)
+from app.services.application_submission import (
+    create_confirmed_application,
 )
 
 
@@ -273,6 +277,51 @@ async def handle_browser_event(
             error_code=None,
             message="安全字段填写完成，等待用户检查并提交",
         )
+    elif envelope.message_type == "submission_confirmed":
+        if task.mode != "semi_auto":
+            raise BrowserAutomationError("仅半自动任务可接收提交成功事件")
+        if task.status not in {"waiting_user", "succeeded"}:
+            raise BrowserAutomationError("任务未处于等待提交状态")
+        event_url = envelope.payload.get("url")
+        if (
+            not isinstance(event_url, str)
+            or _normalized_local_target(event_url)
+            != _normalized_local_target(task.target_url)
+        ):
+            raise BrowserAutomationError("提交成功页面地址不一致")
+        if task.job_id is None:
+            raise BrowserAutomationError("任务未关联岗位")
+        job = await get_job_by_id(session, task.job_id)
+        if (
+            job is None
+            or _normalized_local_target(job.source_url)
+            != _normalized_local_target(task.target_url)
+        ):
+            raise BrowserAutomationError("岗位来源地址与任务不一致")
+
+        await create_confirmed_application(
+            session,
+            resume_id=task.resume_id,
+            job_id=task.job_id,
+            source="semi_auto",
+            channel="mock-extension",
+            applied_at=datetime.now(timezone.utc),
+            idempotency_key=(
+                f"automation-task:{task.id}:submission"
+            ),
+            application_url=task.target_url,
+        )
+        if task.status == "waiting_user":
+            task.success_count = 1
+            await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="succeeded",
+                current_step="submission_confirmed",
+                waiting_reason=None,
+                error_code=None,
+                message="已确认申请提交成功",
+            )
     elif envelope.message_type in {"tab_unavailable", "tab_revoked"}:
         if task.status == "running":
             await transition_automation_task(

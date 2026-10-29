@@ -62,6 +62,7 @@ mockForm.addEventListener("submit", async (event) => {
             throw new Error(data.detail ?? "模拟提交失败");
         }
         mockForm.hidden = true;
+        mockSuccess.dataset.submissionStatus = "confirmed";
         mockSuccess.hidden = false;
         mockSuccessDetail.textContent =
             `${data.candidate} · ${data.resume_filename}`;

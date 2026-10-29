@@ -100,9 +100,14 @@
         </footer>
     </form>
 
-    <section id="mock-success" class="mock-success" hidden>
+    <section
+        id="mock-success"
+        class="mock-success"
+        data-submission-status="confirmed"
+        hidden
+    >
         <h3>模拟申请提交成功</h3>
-        <p id="mock-success-detail"></p>
+        <p id="mock-success-detail" data-submission-summary></p>
     </section>
 </section>
 {% endblock %}

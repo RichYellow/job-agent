@@ -13,6 +13,8 @@ async def test_mock_application_page_and_submit():
         page = await client.get("/ui/mock-application")
         assert page.status_code == 200
         assert "人工验证占位" in page.text
+        assert 'data-submission-status="confirmed"' in page.text
+        assert 'data-submission-summary' in page.text
 
         response = await client.post(
             "/api/mock-application/submit",
