@@ -14,9 +14,18 @@
             <p>配置半自动或实验性全自动任务；提交成功前不会生成投递记录。</p>
         </div>
         <div class="browser-status-card">
-            <span>浏览器连接</span>
-            <strong id="browser-connection-status">未连接</strong>
-            <small>真实浏览器控制将在下一阶段接入</small>
+            <div class="browser-status-heading">
+                <span>浏览器连接</span>
+                <strong id="browser-connection-status">正在检查</strong>
+            </div>
+            <div id="browser-authorized-tab" class="browser-authorized-tab">
+                尚未授权申请页面
+            </div>
+            <div class="browser-pairing-row">
+                <code id="browser-pairing-code" aria-live="polite">未生成配对码</code>
+                <button id="browser-create-pairing" class="button button-secondary" type="button">生成配对码</button>
+            </div>
+            <small id="browser-last-heartbeat">需要 Edge 扩展连接并授权当前页面</small>
         </div>
     </section>
 
@@ -55,8 +64,8 @@
                         </select>
                     </label>
                     <label class="field">
-                        <span>当前申请页面</span>
-                        <input id="automation-target-url" type="url" maxlength="1000" placeholder="https://...">
+                        <span>已授权申请页面</span>
+                        <input id="automation-target-url" type="url" maxlength="1000" placeholder="请先在上方连接并授权 Edge 页面" readonly>
                     </label>
                 </section>
 
@@ -96,6 +105,9 @@
                 <div class="loading-state">正在加载任务……</div>
             </div>
             <div id="automation-event-list" class="automation-event-list" hidden></div>
+            <template id="automation-start-action-template">
+                <button class="button button-primary" type="button" data-task-action="start">开始填写</button>
+            </template>
         </article>
     </section>
 

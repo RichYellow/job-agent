@@ -11,12 +11,18 @@ const automationNodes = {
     taskList: document.querySelector("#automation-task-list"),
     eventList: document.querySelector("#automation-event-list"),
     refresh: document.querySelector("#automation-refresh"),
+    browserStatus: document.querySelector("#browser-connection-status"),
+    authorizedTab: document.querySelector("#browser-authorized-tab"),
+    pairingCode: document.querySelector("#browser-pairing-code"),
+    createPairing: document.querySelector("#browser-create-pairing"),
+    lastHeartbeat: document.querySelector("#browser-last-heartbeat"),
 };
 
 const automationState = {
     resumes: [],
     jobs: [],
     tasks: [],
+    browser: null,
 };
 
 const automationStatusLabels = {
@@ -72,6 +78,67 @@ function showAutomationMessage(message, type) {
     automationNodes.message.className = "form-message " + (type || "");
 }
 
+function renderBrowserConnectionStatus() {
+    const browser = automationState.browser;
+    const authorizedTab = browser?.authorized_tab;
+    automationNodes.browserStatus.className = "";
+    if (!browser?.connected) {
+        automationNodes.browserStatus.textContent = "未连接";
+        automationNodes.browserStatus.classList.add("is-offline");
+        automationNodes.authorizedTab.textContent = "尚未授权申请页面";
+        automationNodes.targetUrl.value = "";
+        automationNodes.lastHeartbeat.textContent = "请生成配对码，再到 Edge 扩展中输入";
+        return;
+    }
+
+    automationNodes.browserStatus.textContent = authorizedTab
+        ? "已连接·页面已授权"
+        : "已连接·等待页面授权";
+    automationNodes.browserStatus.classList.add("is-online");
+    if (authorizedTab) {
+        automationNodes.authorizedTab.innerHTML =
+            "<strong>" + escapeAutomationHtml(authorizedTab.title || "未命名页面") + "</strong>" +
+            "<span>" + escapeAutomationHtml(authorizedTab.url) + "</span>" +
+            "<small>适配器：" + escapeAutomationHtml(authorizedTab.adapter_key) + "</small>";
+        automationNodes.targetUrl.value = authorizedTab.url;
+    } else {
+        automationNodes.authorizedTab.textContent = "请在扩展中授权当前申请页面";
+        automationNodes.targetUrl.value = "";
+    }
+    automationNodes.lastHeartbeat.textContent = browser.last_heartbeat_at
+        ? "最近心跳：" + new Date(browser.last_heartbeat_at).toLocaleString()
+        : "扩展已连接";
+}
+
+async function loadBrowserConnectionStatus() {
+    try {
+        automationState.browser = await requestAutomationJson(
+            "/api/browser-extension/status"
+        );
+    } catch (error) {
+        automationState.browser = null;
+        automationNodes.lastHeartbeat.textContent = "状态读取失败：" + error.message;
+    }
+    renderBrowserConnectionStatus();
+}
+
+async function createBrowserPairingCode() {
+    automationNodes.createPairing.disabled = true;
+    try {
+        const challenge = await requestAutomationJson(
+            "/api/browser-extension/pairing-code",
+            {method: "POST"}
+        );
+        automationNodes.pairingCode.textContent = challenge.code;
+        automationNodes.lastHeartbeat.textContent = "配对码 5 分钟内有效，请在 Edge 扩展中输入";
+    } catch (error) {
+        automationNodes.pairingCode.textContent = "生成失败";
+        automationNodes.lastHeartbeat.textContent = error.message;
+    } finally {
+        automationNodes.createPairing.disabled = false;
+    }
+}
+
 function updateAutomationMode() {
     const fullAuto = currentAutomationMode() === "full_auto";
     automationNodes.semiFields.hidden = fullAuto;
@@ -124,6 +191,9 @@ function renderAutomationTasks() {
         const mode = task.mode === "full_auto" ? "全自动（实验性）" : "半自动";
         const actions = [];
         actions.push('<button class="button button-secondary" type="button" data-task-action="events">查看事件</button>');
+        if (task.status === "ready") {
+            actions.push('<button class="button button-primary" type="button" data-task-action="start">开始填写</button>');
+        }
         if (task.status === "waiting_user") {
             actions.push('<button class="button button-primary" type="button" data-task-action="continue">继续</button>');
             actions.push('<button class="button button-secondary" type="button" data-task-action="skip">跳过</button>');
@@ -175,12 +245,16 @@ async function loadAutomationData() {
 function buildAutomationPayload() {
     const mode = currentAutomationMode();
     if (mode === "semi_auto") {
+        const authorizedTab = automationState.browser?.authorized_tab;
+        if (!automationState.browser?.connected || !authorizedTab) {
+            throw new Error("请先连接 Edge 扩展并授权当前申请页面");
+        }
         return {
             mode,
             resume_id: Number(automationNodes.resume.value),
             job_id: Number(automationNodes.job.value),
-            target_url: automationNodes.targetUrl.value.trim() || null,
-            adapter_key: "generic",
+            target_url: authorizedTab.url,
+            adapter_key: authorizedTab.adapter_key,
         };
     }
     return {
@@ -213,7 +287,7 @@ automationNodes.form.addEventListener("submit", async (event) => {
         showAutomationMessage(
             task.mode === "full_auto"
                 ? "实验性约束配置已保存；当前不会执行真实网站操作。"
-                : "半自动任务已保存；浏览器执行器将在下一阶段接入。",
+                : "半自动任务已就绪，可在任务卡中开始填写。",
             "success"
         );
         await loadAutomationData();
@@ -258,6 +332,8 @@ document.querySelectorAll('[name="automation-mode"]').forEach((input) => {
     input.addEventListener("change", updateAutomationMode);
 });
 automationNodes.refresh.addEventListener("click", loadAutomationData);
+automationNodes.createPairing.addEventListener("click", createBrowserPairingCode);
 
 updateAutomationMode();
-loadAutomationData();
+Promise.all([loadAutomationData(), loadBrowserConnectionStatus()]);
+window.setInterval(loadBrowserConnectionStatus, 5000);

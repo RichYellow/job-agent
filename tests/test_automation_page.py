@@ -22,6 +22,15 @@ async def test_automation_center_exposes_modes_and_controls():
         "实验性功能",
     ):
         assert label in response.text
+    for marker in (
+        'id="browser-connection-status"',
+        'id="browser-authorized-tab"',
+        'id="browser-pairing-code"',
+        'id="browser-create-pairing"',
+        'data-task-action="start"',
+    ):
+        assert marker in response.text
+    assert "真实浏览器控制将在下一阶段接入" not in response.text
 
 
 async def test_sidebar_has_one_automation_entry_and_no_profile_entry():
