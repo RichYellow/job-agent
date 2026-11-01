@@ -10,6 +10,7 @@ from app.database.models import (  # noqa: F401
     ApplicationTask,
     ApplicationTaskEvent,
     ApplicationAnswerProfile,
+    AutomationPreference,
     Job,
     JobMatch,
     ModelConfig,

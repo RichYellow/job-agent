@@ -137,6 +137,24 @@
     background: #fbfcfe;
 }
 
+.automation-constraint-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.automation-constraint-heading h4,
+.automation-constraint-heading p {
+    margin: 0;
+}
+
+.automation-constraint-heading p {
+    margin-top: 4px;
+    color: #667085;
+    font-size: 12px;
+}
+
 .automation-constraint-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -238,7 +256,8 @@
 
 @media (max-width: 720px) {
     .automation-hero,
-    .automation-task-heading {
+    .automation-task-heading,
+    .automation-constraint-heading {
         align-items: flex-start;
         flex-direction: column;
     }

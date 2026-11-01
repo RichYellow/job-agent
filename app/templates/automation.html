@@ -69,8 +69,14 @@
                     </label>
                 </section>
 
-                <section id="full-auto-fields" class="automation-mode-fields" hidden>
-                    <h4>岗位约束</h4>
+                <section id="automation-constraints" class="automation-mode-fields">
+                    <div class="automation-constraint-heading">
+                        <div>
+                            <h4>岗位约束</h4>
+                            <p>半自动分析和全自动筛选共用；每个任务会保存一份当时的规则快照。</p>
+                        </div>
+                        <button id="constraint-save" class="button button-secondary" type="button">保存岗位约束</button>
+                    </div>
                     <div class="automation-constraint-grid">
                         <label class="field"><span>目标关键词</span><input id="constraint-include" placeholder="Python, AI Agent"></label>
                         <label class="field"><span>排除关键词</span><input id="constraint-exclude" placeholder="销售, 外包"></label>
@@ -78,9 +84,17 @@
                         <label class="field"><span>远程要求</span><select id="constraint-remote"><option value="">不限</option><option value="remote">远程</option><option value="hybrid">混合</option><option value="onsite">现场</option></select></label>
                         <label class="field"><span>最低薪资</span><input id="constraint-salary-min" type="number" min="0"></label>
                         <label class="field"><span>最高薪资</span><input id="constraint-salary-max" type="number" min="0"></label>
+                        <label class="field"><span>可接受经验要求</span><input id="constraint-experience" placeholder="1-3年, 3-5年"></label>
+                        <label class="field"><span>可接受学历要求</span><input id="constraint-education" placeholder="本科, 硕士"></label>
+                        <label class="field"><span>用工类型</span><input id="constraint-employment" placeholder="全职, 实习"></label>
                         <label class="field"><span>公司黑名单</span><input id="constraint-companies" placeholder="公司名称，用逗号分隔"></label>
                         <label class="field"><span>发布时间范围（天）</span><input id="constraint-days" type="number" min="1"></label>
+                        <label class="field"><span>推荐分数线</span><input id="constraint-match-threshold" type="number" min="0" max="100" value="70"></label>
                     </div>
+                    <p id="constraint-message" class="form-message" aria-live="polite"></p>
+                </section>
+
+                <section id="full-auto-fields" class="automation-mode-fields" hidden>
                     <label class="field">
                         <span>单次最大投递数量</span>
                         <input id="automation-max-submissions" type="number" min="1" value="5">

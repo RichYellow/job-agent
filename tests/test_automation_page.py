@@ -28,8 +28,17 @@ async def test_automation_center_exposes_modes_and_controls():
         'id="browser-pairing-code"',
         'id="browser-create-pairing"',
         'data-task-action="start"',
+        'id="automation-constraints"',
+        'id="constraint-experience"',
+        'id="constraint-education"',
+        'id="constraint-match-threshold"',
+        'id="constraint-save"',
     ):
         assert marker in response.text
+    assert response.text.index('id="automation-constraints"') < response.text.index(
+        'id="full-auto-fields"'
+    )
+    assert "保存岗位约束" in response.text
     assert "真实浏览器控制将在下一阶段接入" not in response.text
 
 
