@@ -161,6 +161,11 @@ async function authorizeCurrentTab() {
     authorizedTabId = tab.id;
     tabSessionId = crypto.randomUUID();
     authorizedAdapterKey = selected.key;
+    await chrome.sidePanel.setOptions({
+        tabId: tab.id,
+        path: "sidepanel.html",
+        enabled: selected.key === "boss",
+    });
     sendEnvelope("tab_authorized", null, {
         tab_id: tab.id,
         url: tab.url,
@@ -220,6 +225,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         if (message.type === "fetch_file") {
             return {ok: true, ...(await fetchLocalFile(message.url))};
+        }
+        if (message.type === "open_side_panel") {
+            if (!authorizedTabId || authorizedAdapterKey !== "boss") {
+                throw new Error("请先授权 BOSS 具体岗位页");
+            }
+            await chrome.sidePanel.open({tabId: authorizedTabId});
+            return {ok: true};
         }
         if (message.type === "content_event") {
             if (sender.tab?.id !== authorizedTabId) {

@@ -301,6 +301,46 @@ async def test_boss_start_requests_current_job_inspection(automation_context):
     assert command["payload"]["page_identity"] == "boss:abc123"
 
 
+async def test_boss_blocker_reason_pauses_for_user(automation_context):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=BOSS_URL,
+        adapter_key="boss",
+    )
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=BOSS_URL,
+            adapter_key="boss",
+            constraints_json={},
+            max_submissions=None,
+        )
+        await start_semi_auto_task(session, task, manager)
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="captcha-blocker",
+                message_type="tab_unavailable",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+                payload={"reason": "captcha_required"},
+            ),
+            manager,
+        )
+        await session.refresh(task)
+
+    assert task.status == "waiting_user"
+    assert task.current_step == "captcha_required"
+    assert task.waiting_reason == "captcha_required"
+
+
 async def test_job_inspected_upserts_and_analyzes_without_sensitive_draft(
     automation_context,
 ):

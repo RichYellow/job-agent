@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>JobPilot 当前岗位分析</title>
+    <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+    <main class="panel-shell">
+        <header class="hero">
+            <span class="eyebrow">JOBPILOT · BOSS 单岗位辅助</span>
+            <h1>当前岗位分析</h1>
+            <p id="state-message">正在连接本地 JobPilot……</p>
+        </header>
+
+        <section class="card setup-card">
+            <label for="resume-select">本次使用的简历</label>
+            <select id="resume-select"><option value="">正在加载……</option></select>
+            <p id="constraint-summary" class="muted">岗位约束从自动投递中心读取。</p>
+            <button id="analyze-button" type="button">分析当前岗位</button>
+        </section>
+
+        <section id="analysis-panel" class="card" hidden>
+            <div class="score-row">
+                <div><span class="label">匹配分</span><strong id="match-score">—</strong></div>
+                <span id="recommendation-badge" class="badge">等待分析</span>
+            </div>
+
+            <h2>硬性检查</h2>
+            <ul id="hard-checks" class="result-list"></ul>
+
+            <h2>匹配优势</h2>
+            <ul id="strengths" class="result-list"></ul>
+
+            <h2>风险与差距</h2>
+            <ul id="risks" class="result-list"></ul>
+
+            <h2>首句消息</h2>
+            <textarea id="message-editor" maxlength="500" rows="5" placeholder="分析推荐后会在这里生成可编辑消息"></textarea>
+            <div class="action-row">
+                <button id="override-button" class="secondary" type="button">仍然生成</button>
+                <button id="fill-button" type="button">填入当前页面</button>
+            </div>
+            <p class="safety-note">JobPilot 只负责填入。请回到招聘页面检查，并由你亲自发送。</p>
+        </section>
+
+        <p id="panel-error" class="error" role="alert"></p>
+    </main>
+    <script src="shared/sidepanel_state.js"></script>
+    <script src="sidepanel.js"></script>
+</body>
+</html>

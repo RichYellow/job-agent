@@ -1,0 +1,70 @@
+(function exposeSidePanelState(root, factory) {
+    const api = factory();
+    root.JobPilotSidePanelState = api;
+    if (typeof module !== "undefined" && module.exports) {
+        module.exports = api;
+    }
+}(typeof globalThis !== "undefined" ? globalThis : this, function buildSidePanelState() {
+    "use strict";
+
+    function deriveSidePanelState({connection, tab, task}) {
+        if (!connection?.connected) {
+            return "disconnected";
+        }
+        if (!tab || tab.adapter_key !== "boss") {
+            return "unsupported_page";
+        }
+        if (!task) {
+            return "ready";
+        }
+        if (task.status === "succeeded" && task.current_step === "submission_confirmed") {
+            return "confirmed";
+        }
+        if (["failed", "cancelled"].includes(task.status)) {
+            return "error";
+        }
+        if (task.status === "running") {
+            if (task.current_step === "inspect_job") {
+                return "reading";
+            }
+            if (task.current_step === "fill_message") {
+                return "waiting_user";
+            }
+            return "analyzing";
+        }
+        if (task.status === "waiting_user") {
+            if (task.current_step === "analysis_ready") {
+                return "recommended";
+            }
+            if (task.current_step === "not_recommended") {
+                return "not_recommended";
+            }
+            if (task.current_step === "needs_confirmation") {
+                return "needs_confirmation";
+            }
+            if (task.current_step === "review_before_submit") {
+                return "filled";
+            }
+            return "waiting_user";
+        }
+        return "ready";
+    }
+
+    function availableActions(state, task) {
+        if (state === "ready") {
+            return ["analyze"];
+        }
+        if (["not_recommended", "needs_confirmation"].includes(state)) {
+            return ["generate_message"];
+        }
+        if (
+            state === "recommended" &&
+            task?.draft?.analysis?.message_draft
+        ) {
+            return ["fill_message"];
+        }
+        return [];
+    }
+
+    return {availableActions, deriveSidePanelState};
+}));

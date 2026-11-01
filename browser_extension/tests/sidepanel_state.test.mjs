@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+
+const require = createRequire(import.meta.url);
+const {
+    availableActions,
+    deriveSidePanelState,
+} = require("../shared/sidepanel_state.js");
+
+const connection = {connected: true};
+const tab = {adapter_key: "boss", tab_session_id: "tab-1"};
+
+
+test("deriveSidePanelState covers the assisted application lifecycle", () => {
+    const cases = [
+        [{connection: {connected: false}, tab: null, task: null}, "disconnected"],
+        [{connection, tab: null, task: null}, "unsupported_page"],
+        [{connection, tab: {adapter_key: "mock"}, task: null}, "unsupported_page"],
+        [{connection, tab, task: null}, "ready"],
+        [{connection, tab, task: {status: "running", current_step: "inspect_job"}}, "reading"],
+        [{connection, tab, task: {status: "running", current_step: "analyzing"}}, "analyzing"],
+        [{connection, tab, task: {status: "waiting_user", current_step: "analysis_ready", draft: {analysis: {recommended: true, message_draft: "您好"}}}}, "recommended"],
+        [{connection, tab, task: {status: "waiting_user", current_step: "not_recommended", draft: {analysis: {recommended: false}}}}, "not_recommended"],
+        [{connection, tab, task: {status: "waiting_user", current_step: "needs_confirmation"}}, "needs_confirmation"],
+        [{connection, tab, task: {status: "waiting_user", current_step: "review_before_submit"}}, "filled"],
+        [{connection, tab, task: {status: "waiting_user", current_step: "captcha"}}, "waiting_user"],
+        [{connection, tab, task: {status: "succeeded", current_step: "submission_confirmed"}}, "confirmed"],
+        [{connection, tab, task: {status: "failed"}}, "error"],
+    ];
+    for (const [input, expected] of cases) {
+        assert.equal(deriveSidePanelState(input), expected);
+    }
+});
+
+
+test("availableActions never offers an automatic send action", () => {
+    assert.deepEqual(availableActions("ready", null), ["analyze"]);
+    assert.deepEqual(availableActions("recommended", {draft: {analysis: {message_draft: "您好"}}}), ["fill_message"]);
+    assert.deepEqual(availableActions("not_recommended", null), ["generate_message"]);
+    assert.deepEqual(availableActions("needs_confirmation", null), ["generate_message"]);
+    for (const state of ["disconnected", "reading", "filled", "confirmed", "error"]) {
+        assert.equal(availableActions(state, null).includes("send"), false);
+    }
+});
+
+
+test("manifest and side panel expose only the approved controls", () => {
+    const manifest = JSON.parse(fs.readFileSync(new URL("../manifest.json", import.meta.url)));
+    const html = fs.readFileSync(new URL("../sidepanel.html", import.meta.url), "utf8");
+
+    assert.equal(manifest.permissions.includes("sidePanel"), true);
+    assert.equal(manifest.side_panel.default_path, "sidepanel.html");
+    assert.equal(manifest.host_permissions.includes("https://www.zhipin.com/job_detail/*"), true);
+    assert.equal(manifest.host_permissions.includes("<all_urls>"), false);
+    for (const marker of [
+        'id="resume-select"',
+        'id="analyze-button"',
+        'id="hard-checks"',
+        'id="match-score"',
+        'id="strengths"',
+        'id="risks"',
+        'id="message-editor"',
+        "仍然生成",
+        "填入当前页面",
+    ]) {
+        assert.equal(html.includes(marker), true, marker);
+    }
+    assert.equal(/<button[^>]*>\s*发送\s*<\/button>/.test(html), false);
+});

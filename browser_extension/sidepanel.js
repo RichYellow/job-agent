@@ -1,0 +1,250 @@
+const API_BASE = "http://127.0.0.1:8000";
+
+const nodes = {
+    resume: document.querySelector("#resume-select"),
+    analyze: document.querySelector("#analyze-button"),
+    constraints: document.querySelector("#constraint-summary"),
+    analysisPanel: document.querySelector("#analysis-panel"),
+    score: document.querySelector("#match-score"),
+    badge: document.querySelector("#recommendation-badge"),
+    hardChecks: document.querySelector("#hard-checks"),
+    strengths: document.querySelector("#strengths"),
+    risks: document.querySelector("#risks"),
+    message: document.querySelector("#message-editor"),
+    override: document.querySelector("#override-button"),
+    fill: document.querySelector("#fill-button"),
+    status: document.querySelector("#state-message"),
+    error: document.querySelector("#panel-error"),
+};
+
+const state = {
+    connection: {connected: false},
+    constraints: {},
+    task: null,
+    boundTabSessionId: null,
+};
+
+
+async function request(path, options = {}) {
+    const response = await fetch(`${API_BASE}${path}`, options);
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(payload.detail || `请求失败（${response.status}）`);
+    }
+    return payload;
+}
+
+
+function replaceList(node, values, emptyText) {
+    node.replaceChildren();
+    const items = values.length ? values : [emptyText];
+    for (const value of items) {
+        const item = document.createElement("li");
+        item.textContent = value;
+        node.append(item);
+    }
+}
+
+
+function stateLabel(panelState) {
+    return {
+        disconnected: "请先在扩展弹窗中连接 JobPilot",
+        unsupported_page: "请授权一个受支持的 BOSS 具体岗位页",
+        ready: "已就绪，可分析当前岗位",
+        reading: "正在读取当前页面可见岗位信息…",
+        analyzing: "正在执行岗位约束和简历匹配…",
+        recommended: "该岗位达到推荐阈值",
+        not_recommended: "该岗位暂不推荐，可人工决定是否继续",
+        needs_confirmation: "岗位关键信息不足，需要你确认",
+        filled: "消息已填入，请在招聘页面检查并亲自发送",
+        waiting_user: "任务暂停，等待你处理当前页面",
+        confirmed: "已观察到明确发送成功证据并记录",
+        error: "任务发生错误，请重新分析",
+    }[panelState] || "等待操作";
+}
+
+
+function render() {
+    const tab = state.connection.authorized_tab;
+    const panelState = JobPilotSidePanelState.deriveSidePanelState({
+        connection: state.connection,
+        tab,
+        task: state.task,
+    });
+    const actions = JobPilotSidePanelState.availableActions(panelState, state.task);
+    nodes.status.textContent = stateLabel(panelState);
+    nodes.analyze.hidden = !actions.includes("analyze");
+    nodes.analyze.disabled = !nodes.resume.value;
+    nodes.override.hidden = !actions.includes("generate_message");
+    nodes.fill.hidden = !actions.includes("fill_message");
+
+    const analysis = state.task?.draft?.analysis;
+    nodes.analysisPanel.hidden = !analysis && ![
+        "reading", "analyzing", "filled", "waiting_user", "confirmed",
+    ].includes(panelState);
+    if (!analysis) {
+        nodes.score.textContent = "—";
+        nodes.badge.textContent = stateLabel(panelState);
+        return;
+    }
+    nodes.score.textContent = analysis.score ?? "—";
+    nodes.badge.textContent = analysis.recommended
+        ? "推荐"
+        : (analysis.missing_required_information?.length ? "需确认" : "暂不推荐");
+    replaceList(
+        nodes.hardChecks,
+        [
+            ...(analysis.hard_filter_passed ? ["硬性约束已通过"] : []),
+            ...(analysis.hard_fail_reasons || []),
+            ...(analysis.missing_required_information || []),
+        ],
+        "暂无硬性检查结果",
+    );
+    replaceList(nodes.strengths, analysis.strengths || [], "暂无明确优势");
+    replaceList(
+        nodes.risks,
+        [...(analysis.gaps || []), ...(analysis.suggestions || [])],
+        "暂无已识别风险",
+    );
+    if (document.activeElement !== nodes.message) {
+        nodes.message.value = analysis.message_draft || "";
+    }
+}
+
+
+async function loadBaseData() {
+    const [connection, resumes, preference, tasks] = await Promise.all([
+        request("/api/browser-extension/status"),
+        request("/api/browser-extension/resume-options"),
+        request("/api/automation-preference"),
+        request("/api/automation-tasks"),
+    ]);
+    state.connection = connection;
+    state.constraints = preference.constraints;
+    nodes.resume.replaceChildren();
+    for (const resume of resumes) {
+        const option = document.createElement("option");
+        option.value = String(resume.id);
+        option.textContent = resume.target_position
+            ? `${resume.resume_name} · ${resume.target_position}`
+            : resume.resume_name;
+        option.selected = resume.is_default;
+        nodes.resume.append(option);
+    }
+    const tab = connection.authorized_tab;
+    state.task = tasks.find((task) => (
+        task.adapter_key === "boss" &&
+        task.target_url === tab?.url &&
+        (
+            !task.draft?.tab_session_id ||
+            task.draft.tab_session_id === tab?.tab_session_id
+        )
+    )) || null;
+    nodes.constraints.textContent = [
+        `推荐分数线 ${state.constraints.match_threshold ?? 70}`,
+        ...(state.constraints.locations?.length
+            ? [`城市：${state.constraints.locations.join("、")}`]
+            : []),
+        ...(state.constraints.include_keywords?.length
+            ? [`关键词：${state.constraints.include_keywords.join("、")}`]
+            : []),
+    ].join(" · ");
+    render();
+}
+
+
+async function refreshTask() {
+    try {
+        const connection = await request("/api/browser-extension/status");
+        if (
+            (state.boundTabSessionId || state.task?.draft?.tab_session_id) &&
+            connection.authorized_tab?.tab_session_id !== (
+                state.boundTabSessionId || state.task?.draft?.tab_session_id
+            )
+        ) {
+            state.task = null;
+            state.boundTabSessionId = null;
+        }
+        state.connection = connection;
+        if (state.task?.id) {
+            state.task = await request(`/api/automation-tasks/${state.task.id}`);
+        }
+        nodes.error.textContent = "";
+        render();
+    } catch (error) {
+        nodes.error.textContent = error.message;
+    }
+}
+
+
+async function analyzeCurrentJob() {
+    const tab = state.connection.authorized_tab;
+    if (!tab || tab.adapter_key !== "boss" || !nodes.resume.value) {
+        throw new Error("请先授权 BOSS 具体岗位页并选择简历");
+    }
+    const task = await request("/api/automation-tasks", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            mode: "semi_auto",
+            resume_id: Number(nodes.resume.value),
+            target_url: tab.url,
+            adapter_key: "boss",
+            constraints: state.constraints,
+        }),
+    });
+    state.boundTabSessionId = tab.tab_session_id;
+    state.task = await request(`/api/automation-tasks/${task.id}/actions`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({action: "start"}),
+    });
+    render();
+}
+
+
+async function performTaskAction(action, message = null) {
+    if (!state.task?.id) {
+        throw new Error("当前没有可操作的分析任务");
+    }
+    const body = {action};
+    if (message !== null) {
+        body.message = message;
+    }
+    state.task = await request(`/api/automation-tasks/${state.task.id}/actions`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body),
+    });
+    render();
+}
+
+
+async function withBusy(button, operation) {
+    button.disabled = true;
+    nodes.error.textContent = "";
+    try {
+        await operation();
+    } catch (error) {
+        nodes.error.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+
+nodes.resume.addEventListener("change", render);
+nodes.analyze.addEventListener("click", () => withBusy(nodes.analyze, analyzeCurrentJob));
+nodes.override.addEventListener("click", () => withBusy(
+    nodes.override,
+    () => performTaskAction("generate_message"),
+));
+nodes.fill.addEventListener("click", () => withBusy(
+    nodes.fill,
+    () => performTaskAction("fill_message", nodes.message.value.trim()),
+));
+
+loadBaseData().catch((error) => {
+    nodes.error.textContent = error.message;
+});
+window.setInterval(refreshTask, 1500);

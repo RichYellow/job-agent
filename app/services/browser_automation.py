@@ -525,6 +525,7 @@ async def handle_browser_event(
             )
         task.job_id = job.id
         task.draft_payload_json = {
+            "tab_session_id": envelope.tab_session_id,
             "page_identity": page_identity,
             "adapter_version": snapshot.adapter_version,
             "analysis": analysis.model_dump(mode="json"),
@@ -688,12 +689,25 @@ async def handle_browser_event(
             )
     elif envelope.message_type in {"tab_unavailable", "tab_revoked"}:
         if task.status == "running":
+            reported_reason = envelope.payload.get("reason")
+            safe_reason = (
+                reported_reason
+                if reported_reason in {
+                    "login_required",
+                    "captcha_required",
+                    "job_fields_unavailable",
+                    "unsupported_page",
+                    "unsupported_navigation",
+                    "adapter_mismatch",
+                }
+                else "tab_unavailable"
+            )
             await transition_automation_task(
                 session=session,
                 task=task,
                 new_status="waiting_user",
-                current_step="browser_connection",
-                waiting_reason="tab_unavailable",
+                current_step=safe_reason,
+                waiting_reason=safe_reason,
                 error_code=None,
                 message="授权标签页不可用，任务已暂停",
             )

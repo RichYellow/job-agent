@@ -3,6 +3,7 @@ const authorizationPanel = document.querySelector("#authorization-panel");
 const pairingCode = document.querySelector("#pairing-code");
 const pairButton = document.querySelector("#pair-button");
 const authorizeButton = document.querySelector("#authorize-button");
+const openSidepanelButton = document.querySelector("#open-sidepanel-button");
 const connectionStatus = document.querySelector("#connection-status");
 const currentTab = document.querySelector("#current-tab");
 const popupMessage = document.querySelector("#popup-message");
@@ -35,6 +36,7 @@ async function refreshStatus() {
         if (connected) {
             const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
             currentTab.textContent = tab?.title || tab?.url || "未找到当前页面";
+            openSidepanelButton.hidden = response.authorizedAdapterKey !== "boss";
         }
     } catch (error) {
         showMessage(error.message, "error");
@@ -66,10 +68,21 @@ authorizeButton.addEventListener("click", async () => {
     try {
         await sendBackgroundMessage({type: "authorize_current_tab"});
         showMessage("当前页面已授权", "success");
+        await refreshStatus();
     } catch (error) {
         showMessage(error.message, "error");
     } finally {
         authorizeButton.disabled = false;
+    }
+});
+
+
+openSidepanelButton.addEventListener("click", async () => {
+    try {
+        await sendBackgroundMessage({type: "open_side_panel"});
+        window.close();
+    } catch (error) {
+        showMessage(error.message, "error");
     }
 });
 
