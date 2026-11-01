@@ -1,8 +1,87 @@
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Job
+from app.schemas.current_job_analysis import BrowserJobSnapshot
 from app.schemas.job import JobCreate, JobUpdate
+
+
+TRACKING_QUERY_KEYS = {
+    "from",
+    "source",
+    "spm",
+    "track",
+    "tracking",
+}
+
+
+def normalize_source_url(source_url: str) -> str:
+    parsed = urlsplit(source_url)
+    filtered_query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.casefold().startswith("utm_")
+        and key.casefold() not in TRACKING_QUERY_KEYS
+    ]
+    scheme = parsed.scheme.casefold()
+    hostname = (parsed.hostname or "").casefold()
+    port = parsed.port
+    if port and not (
+        (scheme == "https" and port == 443)
+        or (scheme == "http" and port == 80)
+    ):
+        hostname = f"{hostname}:{port}"
+    path = parsed.path or "/"
+    return urlunsplit(
+        (scheme, hostname, path, urlencode(filtered_query), "")
+    )
+
+
+async def upsert_job_from_snapshot(
+    session: AsyncSession,
+    snapshot: BrowserJobSnapshot,
+) -> Job:
+    normalized_url = normalize_source_url(snapshot.source_url)
+    if snapshot.external_id:
+        statement = select(Job).where(
+            Job.source_platform == snapshot.adapter_key,
+            Job.external_id == snapshot.external_id,
+        )
+    else:
+        statement = select(Job).where(
+            Job.source_platform == snapshot.adapter_key,
+            Job.source_url == normalized_url,
+        )
+    job = (await session.execute(statement)).scalar_one_or_none()
+    if job is None:
+        job = Job()
+        session.add(job)
+
+    job.title = snapshot.title
+    job.company = snapshot.company
+    job.location = snapshot.location
+    job.salary_min = snapshot.salary_min
+    job.salary_max = snapshot.salary_max
+    job.description = snapshot.description
+    job.requirements = snapshot.requirements
+    job.source_platform = snapshot.adapter_key
+    job.source_url = normalized_url
+    job.external_id = snapshot.external_id
+    job.employment_type = snapshot.employment_type
+    job.experience_level = snapshot.experience_level
+    job.education_level = snapshot.education_level
+    job.status = "collected"
+    job.raw_data = {
+        "adapter_version": snapshot.adapter_version,
+        "salary_text": snapshot.salary_text,
+        "field_confidence": snapshot.field_confidence,
+        "captured_at": snapshot.captured_at.isoformat(),
+    }
+    await session.commit()
+    await session.refresh(job)
+    return job
 
 
 async def create_job(
