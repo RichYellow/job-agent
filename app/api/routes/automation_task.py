@@ -22,6 +22,10 @@ from app.schemas.automation_task import (
 from app.api.routes.browser_extension import get_browser_session_manager
 from app.services.browser_automation import (
     BrowserAutomationError,
+    create_current_job_model_client,
+    fill_message_for_task,
+    generate_message_for_task,
+    boss_page_identity,
     start_semi_auto_task,
 )
 from app.services.browser_session import BrowserSessionManager
@@ -39,6 +43,11 @@ async def create_automation_task_endpoint(
     request: AutomationTaskCreate,
     session: AsyncSession = Depends(get_db),
 ) -> AutomationTaskResponse:
+    if request.adapter_key == "boss" and boss_page_identity(request.target_url) is None:
+        raise HTTPException(
+            status_code=422,
+            detail="BOSS 半自动任务必须使用受支持的 HTTPS 具体岗位页",
+        )
     resume = await get_resume_by_id(
         session,
         request.resume_id,
@@ -217,6 +226,22 @@ async def automation_task_action_endpoint(
                 waiting_reason=None,
                 error_code=None,
                 message="用户已跳过当前任务",
+            )
+        elif request.action == "generate_message":
+            if task.mode == "full_auto":
+                raise BrowserAutomationError("全自动任务不允许人工覆盖")
+            model_client = await create_current_job_model_client(session)
+            task = await generate_message_for_task(
+                session,
+                task,
+                model_client,
+            )
+        elif request.action == "fill_message":
+            task = await fill_message_for_task(
+                session,
+                task,
+                browser_manager,
+                request.message or "",
             )
         else:
             task = await transition_automation_task(

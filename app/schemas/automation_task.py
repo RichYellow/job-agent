@@ -20,6 +20,8 @@ AutomationTaskActionName = Literal[
     "continue",
     "skip",
     "cancel",
+    "generate_message",
+    "fill_message",
 ]
 
 
@@ -62,7 +64,10 @@ class AutomationTaskCreate(BaseModel):
     @model_validator(mode="after")
     def validate_mode_requirements(self):
         if self.mode == "semi_auto" and self.job_id is None:
-            raise ValueError("半自动任务必须选择目标岗位")
+            if not self.target_url or not self.adapter_key:
+                raise ValueError("半自动岗位读取任务必须提供地址和适配器")
+            if self.adapter_key == "mock":
+                raise ValueError("模拟表单任务必须选择目标岗位")
         if self.mode == "full_auto" and self.max_submissions is None:
             raise ValueError("全自动任务必须设置单次最大投递数量")
         return self
@@ -72,6 +77,15 @@ class AutomationTaskAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: AutomationTaskActionName
+    message: str | None = Field(default=None, min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_action_message(self):
+        if self.action == "fill_message" and self.message is None:
+            raise ValueError("填入消息操作必须提供消息")
+        if self.action != "fill_message" and self.message is not None:
+            raise ValueError("只有填入消息操作可以提供消息")
+        return self
 
 
 class AutomationTaskResponse(BaseModel):
@@ -87,6 +101,7 @@ class AutomationTaskResponse(BaseModel):
     adapter_key: str | None
     attempt_count: int
     constraints: dict = Field(validation_alias="constraints_json")
+    draft: dict = Field(validation_alias="draft_payload_json")
     max_submissions: int | None
     success_count: int
     waiting_reason: str | None

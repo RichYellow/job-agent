@@ -1,10 +1,45 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 PROTOCOL_VERSION = 1
+ALLOWED_MESSAGE_TYPES = {
+    "ack",
+    "heartbeat",
+    "tab_authorized",
+    "tab_unavailable",
+    "tab_revoked",
+    "inspect_form",
+    "form_inspected",
+    "fill_form",
+    "form_filled",
+    "inspect_job",
+    "job_inspected",
+    "fill_message",
+    "message_filled",
+    "page_changed",
+    "pause_task",
+    "submission_confirmed",
+    "task_error",
+}
+TAB_SESSION_MESSAGE_TYPES = {
+    "tab_authorized",
+    "tab_unavailable",
+    "tab_revoked",
+    "inspect_form",
+    "form_inspected",
+    "fill_form",
+    "form_filled",
+    "inspect_job",
+    "job_inspected",
+    "fill_message",
+    "message_filled",
+    "page_changed",
+    "submission_confirmed",
+    "task_error",
+}
 
 
 class BrowserExtensionModel(BaseModel):
@@ -41,6 +76,13 @@ class BrowserConnectionStatus(BrowserExtensionModel):
     last_heartbeat_at: datetime | None = None
 
 
+class BrowserResumeOption(BrowserExtensionModel):
+    id: int
+    resume_name: str
+    target_position: str | None
+    is_default: bool
+
+
 class ProtocolEnvelope(BrowserExtensionModel):
     protocol_version: Literal[1] = PROTOCOL_VERSION
     message_id: str = Field(min_length=1, max_length=100)
@@ -49,3 +91,14 @@ class ProtocolEnvelope(BrowserExtensionModel):
     tab_session_id: str | None = Field(default=None, max_length=100)
     timestamp: datetime
     payload: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_protocol_message(self):
+        if self.message_type not in ALLOWED_MESSAGE_TYPES:
+            raise ValueError("不支持的浏览器协议消息类型")
+        if (
+            self.message_type in TAB_SESSION_MESSAGE_TYPES
+            and not self.tab_session_id
+        ):
+            raise ValueError("页面消息缺少标签页会话")
+        return self

@@ -17,7 +17,27 @@
         "form_inspected",
         "fill_form",
         "form_filled",
+        "inspect_job",
+        "job_inspected",
+        "fill_message",
+        "message_filled",
+        "page_changed",
         "pause_task",
+        "submission_confirmed",
+        "task_error",
+    ]);
+    const TAB_SESSION_MESSAGE_TYPES = new Set([
+        "tab_authorized",
+        "tab_unavailable",
+        "inspect_form",
+        "form_inspected",
+        "fill_form",
+        "form_filled",
+        "inspect_job",
+        "job_inspected",
+        "fill_message",
+        "message_filled",
+        "page_changed",
         "submission_confirmed",
         "task_error",
     ]);
@@ -36,6 +56,9 @@
     }) {
         if (!ALLOWED_MESSAGE_TYPES.has(messageType)) {
             throw new Error(`不支持的消息类型：${messageType}`);
+        }
+        if (TAB_SESSION_MESSAGE_TYPES.has(messageType) && !tabSessionId) {
+            throw new Error("页面消息缺少标签页会话");
         }
         return {
             protocol_version: PROTOCOL_VERSION,

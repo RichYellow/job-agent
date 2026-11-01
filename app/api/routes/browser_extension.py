@@ -10,10 +10,12 @@ from fastapi import (
     status,
 )
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.browser_extension import (
     AuthorizedTabState,
     BrowserConnectionStatus,
+    BrowserResumeOption,
     PairingChallenge,
     PairingRequest,
     PairingResponse,
@@ -25,10 +27,11 @@ from app.services.browser_session import (
     PairingCodeError,
     browser_session_manager,
 )
-from app.database.session import AsyncSessionLocal
+from app.database.session import AsyncSessionLocal, get_db
 from app.repositories.automation_task import (
     pause_running_tasks_for_browser_loss,
 )
+from app.repositories.resume import list_resumes
 from app.services.browser_automation import handle_browser_event
 
 
@@ -118,6 +121,26 @@ async def browser_extension_status(
     manager: BrowserSessionManager = Depends(get_browser_session_manager),
 ) -> BrowserConnectionStatus:
     return await manager.get_status()
+
+
+@router.get(
+    "/resume-options",
+    response_model=list[BrowserResumeOption],
+    dependencies=[Depends(require_loopback_request)],
+)
+async def browser_resume_options(
+    session: AsyncSession = Depends(get_db),
+) -> list[BrowserResumeOption]:
+    resumes = await list_resumes(session)
+    return [
+        BrowserResumeOption(
+            id=resume.id,
+            resume_name=resume.resume_name,
+            target_position=resume.target_position,
+            is_default=resume.is_default,
+        )
+        for resume in resumes
+    ]
 
 
 @router.websocket("/ws")

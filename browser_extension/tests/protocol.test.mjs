@@ -43,3 +43,29 @@ test("createEnvelope rejects message types outside the protocol", () => {
         /不支持的消息类型/,
     );
 });
+
+
+test("current-job messages require a tab session", () => {
+    for (const messageType of [
+        "inspect_job",
+        "job_inspected",
+        "fill_message",
+        "message_filled",
+        "page_changed",
+    ]) {
+        assert.equal(ALLOWED_MESSAGE_TYPES.has(messageType), true);
+        assert.throws(
+            () => createEnvelope({messageType, taskId: 1, payload: {}}),
+            /标签页会话/,
+        );
+        assert.equal(
+            createEnvelope({
+                messageType,
+                taskId: 1,
+                tabSessionId: "tab-session-1",
+                payload: {},
+            }).tab_session_id,
+            "tab-session-1",
+        );
+    }
+});

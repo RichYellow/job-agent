@@ -250,6 +250,113 @@ async def test_automation_task_validates_mode_requirements(
     assert valid_full.json()["constraints"]["locations"] == ["重庆"]
 
 
+async def test_browser_resume_options_are_minimal(automation_task_client):
+    client, _, _ = automation_task_client
+
+    response = await client.get("/api/browser-extension/resume-options")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": 1,
+            "resume_name": "测试简历",
+            "target_position": None,
+            "is_default": True,
+        }
+    ]
+    serialized = response.text.casefold()
+    for sensitive_name in (
+        "full_name",
+        "phone",
+        "email",
+        "summary",
+        "skills",
+        "work_experience",
+    ):
+        assert sensitive_name not in serialized
+
+
+async def test_boss_task_can_start_without_existing_job(automation_task_client):
+    client, _, _ = automation_task_client
+    target_url = "https://www.zhipin.com/job_detail/abc123.html"
+
+    response = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "target_url": target_url,
+            "adapter_key": "boss",
+            "constraints": {"match_threshold": 75},
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["job_id"] is None
+    assert response.json()["target_url"] == target_url
+    assert response.json()["draft"] == {}
+
+
+@pytest.mark.parametrize(
+    "target_url",
+    [
+        "http://www.zhipin.com/job_detail/abc123.html",
+        "https://zhipin.com/job_detail/abc123.html",
+        "https://www.zhipin.com/web/geek/job",
+        "https://www.zhipin.com.evil.example/job_detail/abc123.html",
+    ],
+)
+async def test_boss_task_rejects_unverified_page(
+    automation_task_client,
+    target_url,
+):
+    client, _, _ = automation_task_client
+    response = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "target_url": target_url,
+            "adapter_key": "boss",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"action": "generate_message", "message": "不能同时提交"},
+        {"action": "fill_message"},
+        {"action": "fill_message", "message": ""},
+        {"action": "fill_message", "message": "字" * 501},
+    ],
+)
+async def test_automation_message_actions_validate_payload(
+    automation_task_client,
+    payload,
+):
+    client, _, _ = automation_task_client
+    created = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 1,
+            "target_url": MOCK_URL,
+            "adapter_key": "mock",
+        },
+    )
+
+    response = await client.post(
+        f"/api/automation-tasks/{created.json()['id']}/actions",
+        json=payload,
+    )
+
+    assert response.status_code == 422
+
+
 async def test_automation_task_transitions_and_events(
     automation_task_client,
 ):

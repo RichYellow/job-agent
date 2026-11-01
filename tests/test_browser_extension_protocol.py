@@ -11,6 +11,7 @@ from app.api.routes.browser_extension import (
     get_browser_session_manager,
 )
 from app.main import app
+from app.schemas.browser_extension import ProtocolEnvelope
 from app.services.browser_session import BrowserSessionManager
 
 
@@ -177,6 +178,49 @@ async def test_duplicate_message_id_is_only_registered_once():
 
     assert await manager.register_message_id("same-message") is True
     assert await manager.register_message_id("same-message") is False
+
+
+@pytest.mark.parametrize(
+    "message_type",
+    [
+        "inspect_job",
+        "job_inspected",
+        "fill_message",
+        "message_filled",
+        "page_changed",
+    ],
+)
+def test_current_job_message_types_are_allowed(message_type):
+    envelope = ProtocolEnvelope(
+        message_id=f"message-{message_type}",
+        message_type=message_type,
+        task_id=1,
+        tab_session_id="tab-session-1",
+        timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+        payload={},
+    )
+
+    assert envelope.message_type == message_type
+
+
+def test_protocol_rejects_unknown_type_and_page_event_without_tab_session():
+    with pytest.raises(ValueError):
+        ProtocolEnvelope(
+            message_id="unknown",
+            message_type="click_submit",
+            task_id=1,
+            tab_session_id="tab-session-1",
+            timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+            payload={},
+        )
+    with pytest.raises(ValueError):
+        ProtocolEnvelope(
+            message_id="page-no-session",
+            message_type="page_changed",
+            task_id=1,
+            timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+            payload={},
+        )
 
 
 @pytest.mark.parametrize(

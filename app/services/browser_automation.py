@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import re
 from urllib.parse import urlparse
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.models import (
     ApplicationAnswerProfile,
     ApplicationTask,
+    Job,
     Resume,
 )
 from app.repositories.answer_profile import list_answer_profiles
@@ -15,9 +17,18 @@ from app.repositories.automation_task import (
     get_automation_task_by_id,
     transition_automation_task,
 )
-from app.repositories.job import get_job_by_id
+from app.core.config import get_settings
+from app.repositories.job import get_job_by_id, upsert_job_from_snapshot
+from app.repositories.job_match import save_job_match
+from app.repositories.model_config import get_default_model_config
 from app.repositories.resume import get_resume_by_id
+from app.schemas.automation_task import AutomationConstraints
 from app.schemas.browser_extension import ProtocolEnvelope
+from app.schemas.current_job_analysis import (
+    BrowserJobSnapshot,
+    CurrentJobAnalysisResult,
+)
+from app.schemas.job_match import JobMatchAnalysis
 from app.services.browser_session import (
     BrowserSessionManager,
     InvalidSessionToken,
@@ -25,6 +36,11 @@ from app.services.browser_session import (
 from app.services.application_submission import (
     create_confirmed_application,
 )
+from app.services.current_job_analysis import (
+    analyze_current_job,
+    generate_application_message,
+)
+from app.services.llm_client import OpenAICompatibleClient
 
 
 class BrowserAutomationError(ValueError):
@@ -140,6 +156,176 @@ def _normalized_local_target(url: str | None) -> tuple | None:
     )
 
 
+def boss_page_identity(url: str | None) -> str | None:
+    if not url:
+        return None
+    parsed = urlparse(url)
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "www.zhipin.com"
+        or parsed.username
+        or parsed.password
+        or port not in {None, 443}
+    ):
+        return None
+    match = re.fullmatch(r"/job_detail/([A-Za-z0-9_-]+)\.html", parsed.path)
+    if match is None:
+        return None
+    return f"boss:{match.group(1)}"
+
+
+def _task_target_identity(adapter_key: str | None, url: str | None):
+    if adapter_key == "boss":
+        return boss_page_identity(url)
+    if adapter_key == "mock":
+        return _normalized_local_target(url)
+    return None
+
+
+def _task_target_matches(
+    adapter_key: str | None,
+    expected_url: str | None,
+    actual_url: str | None,
+) -> bool:
+    expected = _task_target_identity(adapter_key, expected_url)
+    return expected is not None and expected == _task_target_identity(
+        adapter_key,
+        actual_url,
+    )
+
+
+async def create_current_job_model_client(
+    session: AsyncSession,
+) -> OpenAICompatibleClient:
+    model_config = await get_default_model_config(session)
+    if model_config is None:
+        raise BrowserAutomationError("默认模型配置不存在")
+    return OpenAICompatibleClient(
+        get_settings(),
+        base_url=model_config.base_url,
+        model=model_config.model_name,
+    )
+
+
+async def generate_message_for_task(
+    session: AsyncSession,
+    task: ApplicationTask,
+    model_client: OpenAICompatibleClient,
+) -> ApplicationTask:
+    if task.mode == "full_auto":
+        raise BrowserAutomationError("全自动任务不允许人工覆盖")
+    if task.status != "waiting_user" or task.current_step not in {
+        "not_recommended",
+        "needs_confirmation",
+    }:
+        raise BrowserAutomationError("当前任务状态不能人工生成消息")
+    if task.job_id is None:
+        raise BrowserAutomationError("任务未关联岗位")
+    resume = await get_resume_by_id(session, task.resume_id)
+    job = await get_job_by_id(session, task.job_id)
+    if resume is None or job is None:
+        raise BrowserAutomationError("任务关联的简历或岗位不存在")
+    draft = dict(task.draft_payload_json or {})
+    try:
+        analysis = CurrentJobAnalysisResult.model_validate(draft["analysis"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise BrowserAutomationError("任务缺少有效的岗位分析") from exc
+    message, _raw_response = await generate_application_message(
+        resume,
+        job,
+        analysis,
+        model_client,
+    )
+    updated_analysis = analysis.model_copy(
+        update={
+            "message_draft": message,
+            "overridden_by_user": True,
+        }
+    )
+    draft["analysis"] = updated_analysis.model_dump(mode="json")
+    task.draft_payload_json = draft
+    task.current_step = "analysis_ready"
+    task.waiting_reason = "analysis_ready"
+    await append_automation_task_event(
+        session=session,
+        task_id=task.id,
+        event_type="message_generated",
+        message="用户已人工覆盖并生成消息草稿",
+        metadata_json={"message_length": len(message), "overridden": True},
+        commit=False,
+    )
+    await session.commit()
+    await session.refresh(task)
+    return task
+
+
+async def fill_message_for_task(
+    session: AsyncSession,
+    task: ApplicationTask,
+    manager: BrowserSessionManager,
+    message: str,
+) -> ApplicationTask:
+    if task.mode != "semi_auto":
+        raise BrowserAutomationError("只有半自动任务可以填入消息")
+    if task.status != "waiting_user":
+        raise BrowserAutomationError("当前任务状态不能填入消息")
+    if not message.strip() or len(message) > 500:
+        raise BrowserAutomationError("消息长度必须为 1 到 500 字符")
+    draft = dict(task.draft_payload_json or {})
+    try:
+        analysis = CurrentJobAnalysisResult.model_validate(draft["analysis"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise BrowserAutomationError("任务缺少有效的岗位分析") from exc
+    if not analysis.message_draft:
+        raise BrowserAutomationError("任务尚未生成消息草稿")
+    browser_status = await manager.get_status()
+    tab = browser_status.authorized_tab
+    if (
+        not browser_status.connected
+        or tab is None
+        or tab.adapter_key != task.adapter_key
+        or not _task_target_matches(task.adapter_key, task.target_url, tab.url)
+        or draft.get("page_identity")
+        != _task_target_identity(task.adapter_key, tab.url)
+    ):
+        raise BrowserAutomationError("浏览器标签页会话已过期")
+
+    draft["analysis"] = analysis.model_copy(
+        update={"message_draft": message.strip()}
+    ).model_dump(mode="json")
+    task.draft_payload_json = draft
+    await append_automation_task_event(
+        session=session,
+        task_id=task.id,
+        event_type="message_fill_requested",
+        message="已请求在当前页面填入消息",
+        metadata_json={"message_length": len(message.strip())},
+        commit=False,
+    )
+    task = await transition_automation_task(
+        session=session,
+        task=task,
+        new_status="running",
+        current_step="fill_message",
+        waiting_reason=None,
+        error_code=None,
+        message="正在向当前页面填入消息",
+    )
+    await manager.send_command(
+        "fill_message",
+        task.id,
+        {
+            "message": message.strip(),
+            "page_identity": draft.get("page_identity"),
+        },
+    )
+    return task
+
+
 async def start_semi_auto_task(
     session: AsyncSession,
     task: ApplicationTask,
@@ -151,10 +337,7 @@ async def start_semi_auto_task(
     tab = browser_status.authorized_tab
     if tab is None:
         raise BrowserAutomationError("当前浏览器页面尚未授权")
-    if (
-        _normalized_local_target(task.target_url)
-        != _normalized_local_target(tab.url)
-    ):
+    if not _task_target_matches(task.adapter_key, task.target_url, tab.url):
         raise BrowserAutomationError("任务地址与授权页面不一致")
     if task.adapter_key and task.adapter_key != tab.adapter_key:
         raise BrowserAutomationError("任务适配器与授权页面不一致")
@@ -171,23 +354,33 @@ async def start_semi_auto_task(
             error_code=None,
             message="任务准备完成",
         )
+    inspect_job = task.adapter_key == "boss"
+    current_step = "inspect_job" if inspect_job else "inspect_form"
     task = await transition_automation_task(
         session=session,
         task=task,
         new_status="running",
-        current_step="inspect_form",
+        current_step=current_step,
         waiting_reason=None,
         error_code=None,
-        message="浏览器开始识别申请表单",
+        message=(
+            "浏览器开始读取当前岗位"
+            if inspect_job
+            else "浏览器开始识别申请表单"
+        ),
     )
     try:
         await manager.send_command(
-            "inspect_form",
+            current_step,
             task.id,
             {
                 "target_url": task.target_url,
                 "adapter_key": task.adapter_key,
                 "job_id": task.job_id,
+                "page_identity": _task_target_identity(
+                    task.adapter_key,
+                    task.target_url,
+                ),
             },
         )
     except InvalidSessionToken as exc:
@@ -208,6 +401,8 @@ async def handle_browser_event(
     session: AsyncSession,
     envelope: ProtocolEnvelope,
     manager: BrowserSessionManager,
+    *,
+    model_client: OpenAICompatibleClient | None = None,
 ) -> None:
     if envelope.task_id is None:
         raise BrowserAutomationError("浏览器事件缺少任务 ID")
@@ -222,13 +417,119 @@ async def handle_browser_event(
         or envelope.tab_session_id != tab.tab_session_id
     ):
         raise BrowserAutomationError("浏览器标签页会话不匹配")
-    if (
-        _normalized_local_target(task.target_url)
-        != _normalized_local_target(tab.url)
-    ):
+    if task.adapter_key != tab.adapter_key:
+        raise BrowserAutomationError("任务适配器与授权页面不一致")
+    if task.adapter_key != tab.adapter_key:
+        raise BrowserAutomationError("任务适配器与授权页面不一致")
+    if not _task_target_matches(task.adapter_key, task.target_url, tab.url):
         raise BrowserAutomationError("任务地址与授权页面不一致")
 
-    if envelope.message_type == "form_inspected":
+    if envelope.message_type == "job_inspected":
+        if task.status != "running" or task.current_step != "inspect_job":
+            raise BrowserAutomationError("任务未处于岗位读取状态")
+        if task.adapter_key != "boss":
+            raise BrowserAutomationError("当前适配器不支持岗位读取")
+        event_url = envelope.payload.get("url")
+        page_identity = envelope.payload.get("page_identity")
+        expected_identity = boss_page_identity(task.target_url)
+        if (
+            not isinstance(event_url, str)
+            or not _task_target_matches("boss", task.target_url, event_url)
+            or page_identity != expected_identity
+        ):
+            raise BrowserAutomationError("岗位页面在分析前已变化")
+        try:
+            snapshot = BrowserJobSnapshot.model_validate(
+                envelope.payload.get("snapshot")
+            )
+        except (TypeError, ValueError) as exc:
+            raise BrowserAutomationError("岗位快照格式无效") from exc
+        if (
+            snapshot.adapter_key != "boss"
+            or not _task_target_matches("boss", task.target_url, snapshot.source_url)
+            or boss_page_identity(snapshot.source_url) != page_identity
+        ):
+            raise BrowserAutomationError("岗位快照与当前页面不一致")
+        resume = await get_resume_by_id(session, task.resume_id)
+        if resume is None:
+            raise BrowserAutomationError("任务关联的简历不存在")
+        analysis_job = Job(
+            id=1,
+            title=snapshot.title,
+            company=snapshot.company,
+            location=snapshot.location,
+            salary_min=snapshot.salary_min,
+            salary_max=snapshot.salary_max,
+            description=snapshot.description,
+            requirements=snapshot.requirements,
+            source_platform=snapshot.adapter_key,
+            source_url=snapshot.source_url,
+            external_id=snapshot.external_id,
+            employment_type=snapshot.employment_type,
+            experience_level=snapshot.experience_level,
+            education_level=snapshot.education_level,
+            status="collected",
+        )
+        constraints = AutomationConstraints.model_validate(
+            task.constraints_json or {}
+        )
+        client = model_client or await create_current_job_model_client(session)
+        analysis, raw_response = await analyze_current_job(
+            resume,
+            analysis_job,
+            constraints,
+            client,
+        )
+        latest_status = await manager.get_status()
+        latest_tab = latest_status.authorized_tab
+        if (
+            not latest_status.connected
+            or latest_tab is None
+            or latest_tab.tab_session_id != envelope.tab_session_id
+            or latest_tab.adapter_key != "boss"
+            or not _task_target_matches("boss", task.target_url, latest_tab.url)
+        ):
+            raise BrowserAutomationError("岗位页面在分析期间已变化")
+        job = await upsert_job_from_snapshot(session, snapshot)
+        analysis = analysis.model_copy(update={"job_id": job.id})
+        if analysis.score is not None and raw_response is not None:
+            await save_job_match(
+                session=session,
+                resume_id=resume.id,
+                job_id=job.id,
+                analysis=JobMatchAnalysis(
+                    score=analysis.score,
+                    recommendation=analysis.recommendation,
+                    summary=analysis.summary,
+                    strengths=analysis.strengths,
+                    gaps=analysis.gaps,
+                    suggestions=analysis.suggestions,
+                ),
+                model_name=getattr(client, "model", "configured-model"),
+                raw_response=raw_response,
+            )
+        task.job_id = job.id
+        task.draft_payload_json = {
+            "page_identity": page_identity,
+            "adapter_version": snapshot.adapter_version,
+            "analysis": analysis.model_dump(mode="json"),
+        }
+        if analysis.missing_required_information:
+            current_step = "needs_confirmation"
+        elif analysis.recommended:
+            current_step = "analysis_ready"
+        else:
+            current_step = "not_recommended"
+        await transition_automation_task(
+            session=session,
+            task=task,
+            new_status="waiting_user",
+            current_step=current_step,
+            waiting_reason=current_step,
+            error_code=None,
+            message="当前岗位分析完成，等待用户确认",
+        )
+    elif envelope.message_type == "form_inspected":
         if task.status != "running":
             raise BrowserAutomationError("任务未处于运行状态")
         resume = await get_resume_by_id(session, task.resume_id)
@@ -277,6 +578,54 @@ async def handle_browser_event(
             error_code=None,
             message="安全字段填写完成，等待用户检查并提交",
         )
+    elif envelope.message_type == "message_filled":
+        if task.status != "running" or task.current_step != "fill_message":
+            raise BrowserAutomationError("任务未处于消息填入状态")
+        draft = task.draft_payload_json or {}
+        if envelope.payload.get("page_identity") != draft.get("page_identity"):
+            raise BrowserAutomationError("岗位页面在消息填入期间已变化")
+        filled = envelope.payload.get("filled") is True
+        await transition_automation_task(
+            session=session,
+            task=task,
+            new_status="waiting_user",
+            current_step=(
+                "review_before_submit" if filled else "composer_unavailable"
+            ),
+            waiting_reason=(
+                "review_before_submit" if filled else "composer_unavailable"
+            ),
+            error_code=None,
+            message=(
+                "消息已填入，等待用户确认并发送"
+                if filled
+                else "未找到可用消息输入框，等待用户处理"
+            ),
+        )
+    elif envelope.message_type == "page_changed":
+        if task.status == "running":
+            await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="waiting_user",
+                current_step="page_changed",
+                waiting_reason="page_changed",
+                error_code=None,
+                message="岗位页面已变化，需要重新分析",
+            )
+        elif task.status == "waiting_user":
+            task.current_step = "page_changed"
+            task.waiting_reason = "page_changed"
+            task.draft_payload_json = {}
+            await append_automation_task_event(
+                session=session,
+                task_id=task.id,
+                event_type="page_changed",
+                message="岗位页面已变化，需要重新分析",
+                metadata_json={},
+                commit=False,
+            )
+            await session.commit()
     elif envelope.message_type == "submission_confirmed":
         if task.mode != "semi_auto":
             raise BrowserAutomationError("仅半自动任务可接收提交成功事件")
