@@ -18,7 +18,11 @@ from app.repositories.automation_task import (
     transition_automation_task,
 )
 from app.core.config import get_settings
-from app.repositories.job import get_job_by_id, upsert_job_from_snapshot
+from app.repositories.job import (
+    get_job_by_id,
+    normalize_source_url,
+    upsert_job_from_snapshot,
+)
 from app.repositories.job_match import save_job_match
 from app.repositories.model_config import get_default_model_config
 from app.repositories.resume import get_resume_by_id
@@ -648,33 +652,68 @@ async def handle_browser_event(
         if task.status not in {"waiting_user", "succeeded"}:
             raise BrowserAutomationError("任务未处于等待提交状态")
         event_url = envelope.payload.get("url")
-        if (
-            not isinstance(event_url, str)
-            or _normalized_local_target(event_url)
-            != _normalized_local_target(task.target_url)
-        ):
+        if not isinstance(event_url, str):
             raise BrowserAutomationError("提交成功页面地址不一致")
         if task.job_id is None:
             raise BrowserAutomationError("任务未关联岗位")
         job = await get_job_by_id(session, task.job_id)
-        if (
-            job is None
-            or _normalized_local_target(job.source_url)
-            != _normalized_local_target(task.target_url)
-        ):
+        if job is None:
             raise BrowserAutomationError("岗位来源地址与任务不一致")
+
+        if task.adapter_key == "boss":
+            if (
+                task.status == "waiting_user"
+                and task.current_step != "review_before_submit"
+            ):
+                raise BrowserAutomationError("任务尚未等待用户发送")
+            expected_page_identity = (
+                task.draft_payload_json or {}
+            ).get("page_identity")
+            if (
+                envelope.payload.get("page_identity")
+                != expected_page_identity
+            ):
+                raise BrowserAutomationError("提交成功岗位身份不一致")
+            if (
+                job.source_platform != "boss"
+                or not _task_target_matches("boss", task.target_url, event_url)
+                or not _task_target_matches(
+                    "boss",
+                    task.target_url,
+                    job.source_url,
+                )
+            ):
+                raise BrowserAutomationError("岗位来源地址与任务不一致")
+            application_url = normalize_source_url(job.source_url)
+            stable_identity = boss_page_identity(application_url)
+            channel = "boss-extension"
+            idempotency_key = (
+                f"automation-task:{task.id}:{stable_identity}"
+            )
+        else:
+            if (
+                _normalized_local_target(event_url)
+                != _normalized_local_target(task.target_url)
+            ):
+                raise BrowserAutomationError("提交成功页面地址不一致")
+            if (
+                _normalized_local_target(job.source_url)
+                != _normalized_local_target(task.target_url)
+            ):
+                raise BrowserAutomationError("岗位来源地址与任务不一致")
+            application_url = task.target_url
+            channel = "mock-extension"
+            idempotency_key = f"automation-task:{task.id}:submission"
 
         await create_confirmed_application(
             session,
             resume_id=task.resume_id,
             job_id=task.job_id,
             source="semi_auto",
-            channel="mock-extension",
+            channel=channel,
             applied_at=datetime.now(timezone.utc),
-            idempotency_key=(
-                f"automation-task:{task.id}:submission"
-            ),
-            application_url=task.target_url,
+            idempotency_key=idempotency_key,
+            application_url=application_url,
         )
         if task.status == "waiting_user":
             task.success_count = 1

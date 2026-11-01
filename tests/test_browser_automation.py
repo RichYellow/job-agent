@@ -655,6 +655,140 @@ async def test_full_auto_cannot_use_manual_message_override(automation_context):
                 QueueClient("不应生成"),
             )
 
+
+def boss_submission_event(
+    task_id: int,
+    *,
+    message_id: str = "boss-submission-1",
+    url: str = BOSS_URL,
+    page_identity: str = "boss:abc123",
+    tab_session_id: str = "tab-session-1",
+) -> ProtocolEnvelope:
+    return ProtocolEnvelope(
+        message_id=message_id,
+        message_type="submission_confirmed",
+        task_id=task_id,
+        tab_session_id=tab_session_id,
+        timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+        payload={"url": url, "page_identity": page_identity},
+    )
+
+
+async def test_boss_confirmed_submission_creates_one_strict_record(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=BOSS_URL,
+        adapter_key="boss",
+    )
+    async with session_factory() as session:
+        task = await prepare_low_score_boss_task(session, manager)
+        task = await generate_message_for_task(
+            session,
+            task,
+            QueueClient("您好，我有 Python 项目经验，希望进一步交流。"),
+        )
+        task = await fill_message_for_task(
+            session,
+            task,
+            manager,
+            task.draft_payload_json["analysis"]["message_draft"],
+        )
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="boss-filled-before-submit",
+                message_type="message_filled",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+                payload={"filled": True, "page_identity": "boss:abc123"},
+            ),
+            manager,
+        )
+        assert await session.scalar(select(func.count(JobApplication.id))) == 0
+
+        await handle_browser_event(
+            session,
+            boss_submission_event(task.id),
+            manager,
+        )
+        await handle_browser_event(
+            session,
+            boss_submission_event(task.id, message_id="boss-submission-2"),
+            manager,
+        )
+        await session.refresh(task)
+        applications = list((await session.execute(select(JobApplication))).scalars())
+
+    assert task.status == "succeeded"
+    assert task.current_step == "submission_confirmed"
+    assert task.success_count == 1
+    assert len(applications) == 1
+    application = applications[0]
+    assert application.source == "semi_auto"
+    assert application.channel == "boss-extension"
+    assert application.status == "submitted"
+    assert application.application_url == BOSS_URL
+    assert application.idempotency_key == (
+        f"automation-task:{task.id}:boss:abc123"
+    )
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        boss_submission_event(2, url="https://www.zhipin.com/job_detail/other.html"),
+        boss_submission_event(2, page_identity="boss:other"),
+        boss_submission_event(2, tab_session_id="old-tab-session"),
+    ],
+)
+async def test_boss_submission_rejects_mismatched_context(
+    automation_context,
+    event,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=BOSS_URL,
+        adapter_key="boss",
+    )
+    async with session_factory() as session:
+        task = await prepare_low_score_boss_task(session, manager)
+        task = await generate_message_for_task(
+            session,
+            task,
+            QueueClient("您好，希望进一步交流。"),
+        )
+        task = await fill_message_for_task(
+            session,
+            task,
+            manager,
+            task.draft_payload_json["analysis"]["message_draft"],
+        )
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="boss-filled-mismatch-test",
+                message_type="message_filled",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+                payload={"filled": True, "page_identity": "boss:abc123"},
+            ),
+            manager,
+        )
+        event.task_id = task.id
+        with pytest.raises(BrowserAutomationError):
+            await handle_browser_event(session, event, manager)
+        assert await session.scalar(select(func.count(JobApplication.id))) == 0
+
 async def test_start_and_form_events_drive_review_state(automation_context):
     session_factory, task_id = automation_context
     manager = BrowserSessionManager()
