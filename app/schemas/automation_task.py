@@ -37,6 +37,7 @@ class AutomationConstraints(BaseModel):
     employment_types: list[str] = Field(default_factory=list)
     company_blacklist: list[str] = Field(default_factory=list)
     posted_within_days: int | None = Field(default=None, gt=0)
+    match_threshold: int = Field(default=70, ge=0, le=100)
 
 
 class AutomationTaskCreate(BaseModel):
