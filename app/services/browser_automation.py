@@ -432,10 +432,17 @@ async def handle_browser_event(
         event_url = envelope.payload.get("url")
         page_identity = envelope.payload.get("page_identity")
         expected_identity = boss_page_identity(task.target_url)
+        identity_matches = (
+            page_identity == expected_identity
+            or (
+                isinstance(page_identity, str)
+                and page_identity.startswith(f"{expected_identity}|")
+            )
+        )
         if (
             not isinstance(event_url, str)
             or not _task_target_matches("boss", task.target_url, event_url)
-            or page_identity != expected_identity
+            or not identity_matches
         ):
             raise BrowserAutomationError("岗位页面在分析前已变化")
         try:
@@ -447,7 +454,15 @@ async def handle_browser_event(
         if (
             snapshot.adapter_key != "boss"
             or not _task_target_matches("boss", task.target_url, snapshot.source_url)
-            or boss_page_identity(snapshot.source_url) != page_identity
+            or not (
+                page_identity == boss_page_identity(snapshot.source_url)
+                or (
+                    isinstance(page_identity, str)
+                    and page_identity.startswith(
+                        f"{boss_page_identity(snapshot.source_url)}|"
+                    )
+                )
+            )
         ):
             raise BrowserAutomationError("岗位快照与当前页面不一致")
         resume = await get_resume_by_id(session, task.resume_id)

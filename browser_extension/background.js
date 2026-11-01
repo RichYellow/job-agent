@@ -1,4 +1,4 @@
-importScripts("shared/protocol.js", "adapters/mock.js");
+importScripts("shared/protocol.js", "adapters/mock.js", "adapters/boss.js");
 
 const API_BASE = "http://127.0.0.1:8000";
 const WS_BASE = "ws://127.0.0.1:8000";
@@ -11,6 +11,18 @@ let heartbeatTimer = null;
 let reconnectAttempts = 0;
 let authorizedTabId = null;
 let tabSessionId = null;
+let authorizedAdapterKey = null;
+
+
+function adapterForUrl(url) {
+    if (JobPilotBossAdapter.supports(url)) {
+        return {key: "boss", adapter: JobPilotBossAdapter};
+    }
+    if (JobPilotMockAdapter.supports(url)) {
+        return {key: "mock", adapter: JobPilotMockAdapter};
+    }
+    return null;
+}
 
 
 function sendEnvelope(messageType, taskId, payload) {
@@ -53,7 +65,7 @@ async function handleServerCommand(envelope) {
     if (["ack", "pause_task"].includes(envelope.message_type)) {
         return;
     }
-    if (!["inspect_form", "fill_form"].includes(envelope.message_type)) {
+    if (!["inspect_form", "fill_form", "inspect_job", "fill_message"].includes(envelope.message_type)) {
         return;
     }
     if (!authorizedTabId || envelope.tab_session_id !== tabSessionId) {
@@ -63,12 +75,14 @@ async function handleServerCommand(envelope) {
         return;
     }
     const tab = await chrome.tabs.get(authorizedTabId).catch(() => null);
-    if (!tab || !JobPilotMockAdapter.supports(tab.url)) {
-        authorizedTabId = null;
-        tabSessionId = null;
+    const selected = tab ? adapterForUrl(tab.url) : null;
+    if (!selected || selected.key !== authorizedAdapterKey) {
         sendEnvelope("tab_unavailable", envelope.task_id, {
             reason: "tab_unavailable",
         });
+        authorizedTabId = null;
+        tabSessionId = null;
+        authorizedAdapterKey = null;
         return;
     }
     await chrome.tabs.sendMessage(authorizedTabId, {
@@ -131,24 +145,27 @@ async function authorizeCurrentTab() {
         throw new Error("请先完成配对");
     }
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-    if (!tab?.id || !JobPilotMockAdapter.supports(tab.url)) {
-        throw new Error("当前仅支持 JobPilot 本地模拟申请页");
+    const selected = tab?.id ? adapterForUrl(tab.url) : null;
+    if (!tab?.id || !selected) {
+        throw new Error("当前页面不是已支持的具体岗位页或模拟申请页");
     }
     await chrome.scripting.executeScript({
         target: {tabId: tab.id},
         files: [
             "shared/protocol.js",
             "adapters/mock.js",
+            "adapters/boss.js",
             "content.js",
         ],
     });
     authorizedTabId = tab.id;
     tabSessionId = crypto.randomUUID();
+    authorizedAdapterKey = selected.key;
     sendEnvelope("tab_authorized", null, {
         tab_id: tab.id,
         url: tab.url,
         title: tab.title || "",
-        adapter_key: "mock",
+        adapter_key: selected.key,
     });
 }
 
@@ -190,6 +207,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 ok: true,
                 connected: Boolean(socket && socket.readyState === WebSocket.OPEN),
                 authorizedTabId,
+                authorizedAdapterKey,
             };
         }
         if (message.type === "pair") {
@@ -231,6 +249,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
         }
         authorizedTabId = null;
         tabSessionId = null;
+        authorizedAdapterKey = null;
     }
 });
 

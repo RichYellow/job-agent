@@ -6,6 +6,8 @@
 
     let activeTaskId = null;
     let stopSubmissionObserver = null;
+    let stopPageObserver = null;
+    let activePageIdentity = null;
 
     function base64ToBytes(base64) {
         const binary = atob(base64);
@@ -39,22 +41,76 @@
         }
     }
 
+    function selectedAdapter() {
+        if (
+            typeof JobPilotBossAdapter !== "undefined" &&
+            JobPilotBossAdapter.supports(window.location.href)
+        ) {
+            return {key: "boss", adapter: JobPilotBossAdapter};
+        }
+        if (
+            typeof JobPilotMockAdapter !== "undefined" &&
+            JobPilotMockAdapter.supports(window.location.href)
+        ) {
+            return {key: "mock", adapter: JobPilotMockAdapter};
+        }
+        return null;
+    }
+
+    function trackBossPage(taskId, adapter) {
+        if (stopPageObserver) {
+            stopPageObserver();
+        }
+        activePageIdentity = adapter.pageIdentity(document, window.location.href);
+        let reported = false;
+        const observer = new MutationObserver(() => {
+            const nextIdentity = adapter.pageIdentity(document, window.location.href);
+            if (!reported && nextIdentity !== activePageIdentity) {
+                reported = true;
+                emit("page_changed", taskId, {
+                    previous_page_identity: activePageIdentity,
+                    page_identity: nextIdentity,
+                    url: window.location.href,
+                }).catch(() => undefined);
+            }
+        });
+        observer.observe(document.documentElement, {
+            attributes: true,
+            childList: true,
+            subtree: true,
+        });
+        stopPageObserver = () => observer.disconnect();
+    }
+
     async function handleCommand(envelope) {
-        if (!JobPilotMockAdapter.supports(window.location.href)) {
+        const selected = selectedAdapter();
+        if (!selected) {
             await emit("tab_unavailable", envelope.task_id, {
                 reason: "unsupported_navigation",
             });
             return;
         }
         if (envelope.message_type === "inspect_form") {
+            if (selected.key !== "mock") {
+                await emit("tab_unavailable", envelope.task_id, {
+                    reason: "adapter_mismatch",
+                });
+                return;
+            }
             await emit("form_inspected", envelope.task_id, {
-                fields: JobPilotMockAdapter.inspect(document),
+                fields: selected.adapter.inspect(document),
             });
             return;
         }
         if (envelope.message_type === "fill_form") {
+            if (selected.key !== "mock") {
+                await emit("tab_unavailable", envelope.task_id, {
+                    reason: "adapter_mismatch",
+                });
+                return;
+            }
             activeTaskId = envelope.task_id;
-            const result = await JobPilotMockAdapter.fill(
+            const result = await selected.adapter.fill(
                 document,
                 envelope.payload.actions || [],
                 loadFile,
@@ -62,7 +118,7 @@
             if (stopSubmissionObserver) {
                 stopSubmissionObserver();
             }
-            stopSubmissionObserver = JobPilotMockAdapter.observeSubmission(
+            stopSubmissionObserver = selected.adapter.observeSubmission(
                 document,
                 () => {
                     emit("submission_confirmed", activeTaskId, {
@@ -74,6 +130,79 @@
                 filled_fields: result.filled_fields,
                 manual_fields: envelope.payload.manual_fields || [],
                 errors: result.errors,
+            });
+            return;
+        }
+        if (envelope.message_type === "inspect_job") {
+            if (selected.key !== "boss") {
+                await emit("tab_unavailable", envelope.task_id, {
+                    reason: "adapter_mismatch",
+                });
+                return;
+            }
+            const result = selected.adapter.inspect(
+                document,
+                window.location.href,
+            );
+            if (!result.ok) {
+                await emit("tab_unavailable", envelope.task_id, {
+                    reason: result.waiting_reason,
+                    url: window.location.href,
+                });
+                return;
+            }
+            activeTaskId = envelope.task_id;
+            const pageIdentity = selected.adapter.pageIdentity(
+                document,
+                window.location.href,
+            );
+            trackBossPage(envelope.task_id, selected.adapter);
+            await emit("job_inspected", envelope.task_id, {
+                url: window.location.href,
+                page_identity: pageIdentity,
+                snapshot: result.snapshot,
+            });
+            return;
+        }
+        if (envelope.message_type === "fill_message") {
+            if (selected.key !== "boss") {
+                await emit("tab_unavailable", envelope.task_id, {
+                    reason: "adapter_mismatch",
+                });
+                return;
+            }
+            const pageIdentity = selected.adapter.pageIdentity(
+                document,
+                window.location.href,
+            );
+            if (pageIdentity !== envelope.payload.page_identity) {
+                await emit("page_changed", envelope.task_id, {
+                    page_identity: pageIdentity,
+                    url: window.location.href,
+                });
+                return;
+            }
+            const message = String(envelope.payload.message || "");
+            const result = selected.adapter.fillMessage(document, message);
+            if (result.filled) {
+                if (stopSubmissionObserver) {
+                    stopSubmissionObserver();
+                }
+                stopSubmissionObserver = selected.adapter.observeSubmission(
+                    document,
+                    message,
+                    () => {
+                        emit("submission_confirmed", envelope.task_id, {
+                            url: window.location.href,
+                            page_identity: pageIdentity,
+                        }).catch(() => undefined);
+                    },
+                );
+            }
+            await emit("message_filled", envelope.task_id, {
+                filled: result.filled,
+                reason: result.reason || null,
+                page_identity: pageIdentity,
             });
         }
     }
