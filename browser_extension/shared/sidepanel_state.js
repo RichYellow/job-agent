@@ -63,6 +63,17 @@
         ) {
             return ["fill_message"];
         }
+        if (
+            state === "waiting_user" &&
+            task?.current_step === "composer_unavailable" &&
+            task?.draft?.analysis?.message_draft &&
+            (
+                task.draft.analysis.recommended ||
+                task.draft.analysis.overridden_by_user
+            )
+        ) {
+            return ["fill_message"];
+        }
         return [];
     }
 

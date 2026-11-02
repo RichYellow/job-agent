@@ -40,6 +40,20 @@ test("availableActions never offers an automatic send action", () => {
     assert.deepEqual(availableActions("recommended", {draft: {analysis: {message_draft: "您好"}}}), ["fill_message"]);
     assert.deepEqual(availableActions("not_recommended", null), ["generate_message"]);
     assert.deepEqual(availableActions("needs_confirmation", null), ["generate_message"]);
+    assert.deepEqual(
+        availableActions("waiting_user", {
+            current_step: "composer_unavailable",
+            draft: {analysis: {recommended: true, message_draft: "您好"}},
+        }),
+        ["fill_message"],
+    );
+    assert.deepEqual(
+        availableActions("waiting_user", {
+            current_step: "page_changed",
+            draft: {analysis: {recommended: true, message_draft: "旧消息"}},
+        }),
+        [],
+    );
     for (const state of ["disconnected", "reading", "filled", "confirmed", "error"]) {
         assert.equal(availableActions(state, null).includes("send"), false);
     }

@@ -453,6 +453,57 @@ async def test_missing_required_job_information_needs_confirmation(
     assert task.draft_payload_json["analysis"]["score"] is None
 
 
+async def test_invalid_model_result_pauses_with_safe_analysis_error(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=BOSS_URL,
+        adapter_key="boss",
+    )
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=BOSS_URL,
+            adapter_key="boss",
+            constraints_json={},
+            max_submissions=None,
+        )
+        await start_semi_auto_task(session, task, manager)
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="invalid-model-result",
+                message_type="job_inspected",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
+                payload={
+                    "url": BOSS_URL,
+                    "page_identity": "boss:abc123",
+                    "snapshot": boss_snapshot(),
+                },
+            ),
+            manager,
+            model_client=QueueClient("not-json"),
+        )
+        await session.refresh(task)
+
+    assert task.status == "waiting_user"
+    assert task.current_step == "analysis_error"
+    assert task.waiting_reason == "analysis_error"
+    assert task.draft_payload_json["analysis"]["hard_filter_passed"] is True
+    assert task.draft_payload_json["analysis"]["score"] is None
+    assert task.draft_payload_json["analysis"]["message_draft"] is None
+    assert task.draft_payload_json["analysis_error"] == "model_unavailable"
+
+
 async def test_job_inspected_rejects_stale_or_mismatched_page(automation_context):
     session_factory, _ = automation_context
     manager = BrowserSessionManager()
@@ -499,7 +550,12 @@ async def test_job_inspected_rejects_stale_or_mismatched_page(automation_context
         assert task.job_id is None
 
 
-async def prepare_low_score_boss_task(session, manager):
+async def prepare_low_score_boss_task(
+    session,
+    manager,
+    *,
+    page_identity="boss:abc123",
+):
     task = await create_automation_task(
         session=session,
         mode="semi_auto",
@@ -521,7 +577,7 @@ async def prepare_low_score_boss_task(session, manager):
             timestamp=datetime(2026, 11, 1, tzinfo=timezone.utc),
             payload={
                 "url": BOSS_URL,
-                "page_identity": "boss:abc123",
+                "page_identity": page_identity,
                 "snapshot": boss_snapshot(),
             },
         ),
@@ -534,6 +590,40 @@ async def prepare_low_score_boss_task(session, manager):
     )
     await session.refresh(task)
     return task
+
+
+async def test_fill_accepts_adapter_identity_with_visible_title(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=BOSS_URL,
+        adapter_key="boss",
+    )
+    full_identity = "boss:abc123|AI%20Agent%20%E5%BC%80%E5%8F%91%E5%B7%A5%E7%A8%8B%E5%B8%88"
+    async with session_factory() as session:
+        task = await prepare_low_score_boss_task(
+            session,
+            manager,
+            page_identity=full_identity,
+        )
+        task = await generate_message_for_task(
+            session,
+            task,
+            QueueClient("您好，希望进一步交流。"),
+        )
+        task = await fill_message_for_task(
+            session,
+            task,
+            manager,
+            task.draft_payload_json["analysis"]["message_draft"],
+        )
+
+    assert task.status == "running"
+    assert task.draft_payload_json["page_identity"] == full_identity
 
 
 async def test_user_can_override_then_fill_message_without_logging_body(
@@ -592,6 +682,29 @@ async def test_user_can_override_then_fill_message_without_logging_body(
         await session.refresh(task)
         assert task.status == "waiting_user"
         assert task.current_step == "review_before_submit"
+
+
+async def test_invalid_override_message_keeps_task_waiting(automation_context):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=BOSS_URL,
+        adapter_key="boss",
+    )
+    async with session_factory() as session:
+        task = await prepare_low_score_boss_task(session, manager)
+        with pytest.raises(BrowserAutomationError, match="消息"):
+            await generate_message_for_task(
+                session,
+                task,
+                QueueClient(""),
+            )
+        await session.refresh(task)
+
+    assert task.status == "waiting_user"
+    assert task.current_step == "not_recommended"
 
 
 async def test_message_fill_reports_unavailable_composer(automation_context):

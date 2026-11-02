@@ -72,7 +72,9 @@ function render() {
         task: state.task,
     });
     const actions = JobPilotSidePanelState.availableActions(panelState, state.task);
-    nodes.status.textContent = stateLabel(panelState);
+    nodes.status.textContent = state.task?.current_step === "composer_unavailable"
+        ? "请先在招聘页面亲自点击“立即沟通”，再重试填入"
+        : stateLabel(panelState);
     nodes.analyze.hidden = !actions.includes("analyze");
     nodes.analyze.disabled = !nodes.resume.value;
     nodes.override.hidden = !actions.includes("generate_message");

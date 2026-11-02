@@ -41,14 +41,22 @@ from app.services.application_submission import (
     create_confirmed_application,
 )
 from app.services.current_job_analysis import (
+    CurrentJobAnalysisError,
     analyze_current_job,
     generate_application_message,
 )
-from app.services.llm_client import OpenAICompatibleClient
+from app.services.llm_client import LLMClientError, OpenAICompatibleClient
 
 
 class BrowserAutomationError(ValueError):
     """Raised when a browser task cannot proceed safely."""
+
+
+class _UnavailableModelClient:
+    model = "unavailable"
+
+    async def generate(self, _prompt: str) -> str:
+        raise LLMClientError(400, "默认模型配置不存在")
 
 
 @dataclass(frozen=True)
@@ -202,6 +210,22 @@ def _task_target_matches(
     )
 
 
+def _page_identity_matches_url(
+    adapter_key: str | None,
+    page_identity: object,
+    url: str | None,
+) -> bool:
+    base_identity = _task_target_identity(adapter_key, url)
+    if base_identity is None or not isinstance(page_identity, str):
+        return False
+    if page_identity == base_identity:
+        return True
+    return (
+        adapter_key == "boss"
+        and page_identity.startswith(f"{base_identity}|")
+    )
+
+
 async def create_current_job_model_client(
     session: AsyncSession,
 ) -> OpenAICompatibleClient:
@@ -238,12 +262,15 @@ async def generate_message_for_task(
         analysis = CurrentJobAnalysisResult.model_validate(draft["analysis"])
     except (KeyError, TypeError, ValueError) as exc:
         raise BrowserAutomationError("任务缺少有效的岗位分析") from exc
-    message, _raw_response = await generate_application_message(
-        resume,
-        job,
-        analysis,
-        model_client,
-    )
+    try:
+        message, _raw_response = await generate_application_message(
+            resume,
+            job,
+            analysis,
+            model_client,
+        )
+    except (CurrentJobAnalysisError, LLMClientError) as exc:
+        raise BrowserAutomationError("模型消息生成失败，请检查模型配置后重试") from exc
     updated_analysis = analysis.model_copy(
         update={
             "message_draft": message,
@@ -293,8 +320,11 @@ async def fill_message_for_task(
         or tab is None
         or tab.adapter_key != task.adapter_key
         or not _task_target_matches(task.adapter_key, task.target_url, tab.url)
-        or draft.get("page_identity")
-        != _task_target_identity(task.adapter_key, tab.url)
+        or not _page_identity_matches_url(
+            task.adapter_key,
+            draft.get("page_identity"),
+            tab.url,
+        )
     ):
         raise BrowserAutomationError("浏览器标签页会话已过期")
 
@@ -492,13 +522,36 @@ async def handle_browser_event(
         constraints = AutomationConstraints.model_validate(
             task.constraints_json or {}
         )
-        client = model_client or await create_current_job_model_client(session)
-        analysis, raw_response = await analyze_current_job(
-            resume,
-            analysis_job,
-            constraints,
-            client,
-        )
+        analysis_error = None
+        if model_client is not None:
+            client = model_client
+        else:
+            try:
+                client = await create_current_job_model_client(session)
+            except BrowserAutomationError:
+                client = _UnavailableModelClient()
+        try:
+            analysis, raw_response = await analyze_current_job(
+                resume,
+                analysis_job,
+                constraints,
+                client,
+            )
+        except (CurrentJobAnalysisError, LLMClientError):
+            analysis_error = "model_unavailable"
+            raw_response = None
+            analysis = CurrentJobAnalysisResult(
+                job_id=analysis_job.id,
+                resume_id=resume.id,
+                hard_filter_passed=True,
+                score=None,
+                threshold=constraints.match_threshold,
+                recommendation="not_recommended",
+                recommended=False,
+                summary="硬性约束已通过，但匹配模型暂不可用。",
+                message_draft=None,
+                override_allowed=False,
+            )
         latest_status = await manager.get_status()
         latest_tab = latest_status.authorized_tab
         if (
@@ -534,7 +587,10 @@ async def handle_browser_event(
             "adapter_version": snapshot.adapter_version,
             "analysis": analysis.model_dump(mode="json"),
         }
-        if analysis.missing_required_information:
+        if analysis_error:
+            task.draft_payload_json["analysis_error"] = analysis_error
+            current_step = "analysis_error"
+        elif analysis.missing_required_information:
             current_step = "needs_confirmation"
         elif analysis.recommended:
             current_step = "analysis_ready"
