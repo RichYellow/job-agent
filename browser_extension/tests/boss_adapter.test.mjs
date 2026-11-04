@@ -138,6 +138,22 @@ test("inspect prefers the outer job container when a detail box is nested inside
 });
 
 
+test("inspect reads the company from the current BOSS tracking link", () => {
+    const document = completeDocument();
+    const root = document.querySelectorAll(".job-detail-container")[0];
+    root.selectorMap.set(".company-info .name", []);
+    root.selectorMap.set(
+        "a[ka='job-detail-company_custompage']",
+        [new FakeElement("示例科技")],
+    );
+
+    const result = JobPilotBossAdapter.inspect(document, document.location.href);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.snapshot.company, "示例科技");
+});
+
+
 test("inspect marks optional missing fields and rejects ambiguous critical fields", () => {
     const document = completeDocument();
     const root = document.querySelectorAll(".job-detail-container")[0];

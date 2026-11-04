@@ -11,7 +11,11 @@
     const BOSS_SELECTORS = Object.freeze({
         root: [".job-detail-container", ".job-detail-box"],
         title: [".job-name", ".name h1"],
-        company: [".company-info .name", ".company-name"],
+        company: [
+            "a[ka='job-detail-company_custompage']",
+            ".company-info .name",
+            ".company-name",
+        ],
         salary: [".job-salary", ".salary"],
         location: [".job-location", ".text-city"],
         experience: [".job-experience", ".job-primary .tag-list li:nth-child(1)"],
