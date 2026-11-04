@@ -2,7 +2,9 @@ from datetime import datetime
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.universal_job import clean_evidence_text
 
 
 AutomationTaskStatus = Literal[
@@ -23,7 +25,64 @@ AutomationTaskActionName = Literal[
     "cancel",
     "generate_message",
     "fill_message",
+    "confirm_job",
 ]
+
+
+class UniversalJobConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    company: str | None = Field(default=None, min_length=1, max_length=200)
+    location: str | None = Field(default=None, max_length=200)
+    salary_text: str | None = Field(default=None, max_length=100)
+    salary_min: int | None = Field(default=None, ge=0)
+    salary_max: int | None = Field(default=None, ge=0)
+    experience_level: str | None = Field(default=None, max_length=100)
+    education_level: str | None = Field(default=None, max_length=100)
+    employment_type: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=20000)
+    requirements: list[str] | None = Field(default=None, max_length=50)
+
+    @field_validator(
+        "title",
+        "company",
+        "location",
+        "salary_text",
+        "experience_level",
+        "education_level",
+        "employment_type",
+        "description",
+    )
+    @classmethod
+    def sanitize_text(cls, value: str | None) -> str | None:
+        return clean_evidence_text(value) if value is not None else None
+
+    @field_validator("requirements", mode="before")
+    @classmethod
+    def sanitize_requirements(cls, value):
+        if not isinstance(value, list):
+            return value
+        return [clean_evidence_text(item) if isinstance(item, str) else item for item in value]
+
+    @field_validator("requirements")
+    @classmethod
+    def validate_requirements(cls, value: list[str] | None):
+        if value is not None and any(not item or len(item) > 500 for item in value):
+            raise ValueError("岗位要求必须是 1 到 500 字符的可见文本")
+        return value
+
+    @model_validator(mode="after")
+    def validate_confirmation(self):
+        if not self.model_fields_set:
+            raise ValueError("至少确认一个岗位字段")
+        if (
+            self.salary_min is not None
+            and self.salary_max is not None
+            and self.salary_min > self.salary_max
+        ):
+            raise ValueError("最低薪资不能高于最高薪资")
+        return self
 
 
 class AutomationConstraints(BaseModel):
@@ -103,6 +162,7 @@ class AutomationTaskAction(BaseModel):
 
     action: AutomationTaskActionName
     message: str | None = Field(default=None, min_length=1, max_length=500)
+    job_fields: UniversalJobConfirmation | None = None
 
     @model_validator(mode="after")
     def validate_action_message(self):
@@ -110,6 +170,10 @@ class AutomationTaskAction(BaseModel):
             raise ValueError("填入消息操作必须提供消息")
         if self.action != "fill_message" and self.message is not None:
             raise ValueError("只有填入消息操作可以提供消息")
+        if self.action == "confirm_job" and self.job_fields is None:
+            raise ValueError("确认岗位操作必须提供岗位字段")
+        if self.action != "confirm_job" and self.job_fields is not None:
+            raise ValueError("只有确认岗位操作可以提供岗位字段")
         return self
 
 

@@ -26,14 +26,21 @@ from app.repositories.job import (
 from app.repositories.job_match import save_job_match
 from app.repositories.model_config import get_default_model_config
 from app.repositories.resume import get_resume_by_id
-from app.schemas.automation_task import AutomationConstraints
+from app.schemas.automation_task import (
+    AutomationConstraints,
+    UniversalJobConfirmation,
+)
 from app.schemas.browser_extension import ProtocolEnvelope
 from app.schemas.current_job_analysis import (
     BrowserJobSnapshot,
     CurrentJobAnalysisResult,
 )
 from app.schemas.job_match import JobMatchAnalysis
-from app.schemas.universal_job import UniversalExtractionResponse
+from app.schemas.universal_job import (
+    JobFieldEvidence,
+    UniversalExtractionResponse,
+    UniversalJobExtraction,
+)
 from app.services.browser_session import (
     BrowserSessionManager,
     InvalidSessionToken,
@@ -357,6 +364,208 @@ async def generate_message_for_task(
     return task
 
 
+def _user_field_evidence(value: object) -> JobFieldEvidence:
+    if value in (None, "", []):
+        return JobFieldEvidence(
+            confidence="missing",
+            evidence_type="user",
+            excerpt=None,
+        )
+    if isinstance(value, list):
+        excerpt = "; ".join(str(item) for item in value)
+    else:
+        excerpt = str(value)
+    return JobFieldEvidence(
+        confidence="user_confirmed",
+        evidence_type="user",
+        excerpt=excerpt[:500],
+    )
+
+
+async def confirm_universal_job_for_task(
+    session: AsyncSession,
+    task: ApplicationTask,
+    confirmation: UniversalJobConfirmation,
+    model_client: OpenAICompatibleClient,
+    *,
+    manager: BrowserSessionManager,
+) -> ApplicationTask:
+    if (
+        task.mode != "semi_auto"
+        or _collector_key(task) != "universal"
+        or task.status != "waiting_user"
+        or task.current_step != "needs_job_confirmation"
+    ):
+        raise BrowserAutomationError("当前任务不能确认岗位信息")
+    draft = dict(task.draft_payload_json or {})
+    status = await manager.get_status()
+    tab = status.authorized_tab
+    if (
+        not status.connected
+        or tab is None
+        or tab.tab_session_id != draft.get("tab_session_id")
+        or tab.collector_key != "universal"
+        or tab.adapter_key != task.adapter_key
+        or not _collector_target_matches(
+            "universal",
+            task.adapter_key,
+            task.target_url,
+            tab.url,
+        )
+    ):
+        raise BrowserAutomationError("浏览器标签页会话已过期")
+
+    required_fields = set(draft.get("requires_confirmation") or [])
+    if not required_fields.issubset(confirmation.model_fields_set):
+        raise BrowserAutomationError("请确认所有低置信或约束所需字段")
+    try:
+        proposed = UniversalJobExtraction.model_validate(draft["proposed_job"])
+        merged = proposed.model_dump(mode="python")
+        updates = confirmation.model_dump(exclude_unset=True)
+        merged.update(updates)
+        field_evidence = dict(proposed.field_evidence)
+        for field_name, value in updates.items():
+            field_evidence[field_name] = _user_field_evidence(value)
+        merged["field_evidence"] = field_evidence
+        confirmed = UniversalJobExtraction.model_validate(merged)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise BrowserAutomationError("确认后的岗位信息无效") from exc
+
+    try:
+        captured_at = datetime.fromisoformat(
+            str(draft.get("captured_at") or "").replace("Z", "+00:00")
+        )
+    except ValueError:
+        captured_at = datetime.now(timezone.utc)
+    snapshot = to_browser_snapshot(
+        confirmed,
+        str(draft.get("source_url") or task.target_url),
+        captured_at,
+        collector_version=str(draft.get("collector_version") or "1.0.0"),
+    )
+    resume = await get_resume_by_id(session, task.resume_id)
+    if resume is None:
+        raise BrowserAutomationError("任务关联的简历不存在")
+    constraints = AutomationConstraints.model_validate(task.constraints_json or {})
+    analysis_job = Job(
+        id=1,
+        title=snapshot.title,
+        company=snapshot.company,
+        location=snapshot.location,
+        salary_min=snapshot.salary_min,
+        salary_max=snapshot.salary_max,
+        description=snapshot.description,
+        requirements=snapshot.requirements,
+        source_platform="universal",
+        source_url=snapshot.source_url,
+        external_id=snapshot.external_id,
+        employment_type=snapshot.employment_type,
+        experience_level=snapshot.experience_level,
+        education_level=snapshot.education_level,
+        status="collected",
+    )
+    task = await transition_automation_task(
+        session=session,
+        task=task,
+        new_status="running",
+        current_step="analyzing",
+        waiting_reason=None,
+        error_code=None,
+        message="已确认岗位信息，正在重新分析",
+    )
+    analysis_error = None
+    try:
+        analysis, raw_response = await analyze_current_job(
+            resume,
+            analysis_job,
+            constraints,
+            model_client,
+        )
+    except (CurrentJobAnalysisError, LLMClientError):
+        analysis_error = "model_unavailable"
+        raw_response = None
+        analysis = CurrentJobAnalysisResult(
+            job_id=analysis_job.id,
+            resume_id=resume.id,
+            hard_filter_passed=True,
+            score=None,
+            threshold=constraints.match_threshold,
+            recommendation="not_recommended",
+            recommended=False,
+            summary="岗位信息已确认，但匹配模型暂不可用。",
+            message_draft=None,
+            override_allowed=False,
+        )
+    latest = await manager.get_status()
+    latest_tab = latest.authorized_tab
+    if (
+        not latest.connected
+        or latest_tab is None
+        or latest_tab.tab_session_id != draft.get("tab_session_id")
+        or not _collector_target_matches(
+            "universal",
+            task.adapter_key,
+            task.target_url,
+            latest_tab.url,
+        )
+    ):
+        raise BrowserAutomationError("浏览器标签页会话已过期")
+    job = await upsert_job_from_snapshot(
+        session,
+        snapshot,
+        extraction_mode=str(draft.get("extraction_mode") or "user_confirmed"),
+    )
+    analysis = analysis.model_copy(update={"job_id": job.id})
+    if analysis.score is not None and raw_response is not None:
+        await save_job_match(
+            session=session,
+            resume_id=resume.id,
+            job_id=job.id,
+            analysis=JobMatchAnalysis(
+                score=analysis.score,
+                recommendation=analysis.recommendation,
+                summary=analysis.summary,
+                strengths=analysis.strengths,
+                gaps=analysis.gaps,
+                suggestions=analysis.suggestions,
+            ),
+            model_name=getattr(model_client, "model", "configured-model"),
+            raw_response=raw_response,
+        )
+    task.job_id = job.id
+    task.draft_payload_json = {
+        "tab_session_id": draft.get("tab_session_id"),
+        "collector_key": "universal",
+        "target_url": _universal_target(task.target_url),
+        "page_identity": draft.get("page_identity"),
+        "operation_page_identity": (
+            boss_page_identity(task.target_url) if task.adapter_key == "boss" else None
+        ),
+        "collector_version": draft.get("collector_version") or "1.0.0",
+        "extraction_mode": draft.get("extraction_mode") or "user_confirmed",
+        "confirmed_fields": sorted(confirmation.model_fields_set),
+        "analysis": analysis.model_dump(mode="json"),
+    }
+    if analysis_error:
+        task.draft_payload_json["analysis_error"] = analysis_error
+        current_step = "analysis_error"
+    elif analysis.missing_required_information:
+        current_step = "needs_confirmation"
+    elif analysis.recommended:
+        current_step = "analysis_ready"
+    else:
+        current_step = "not_recommended"
+    return await transition_automation_task(
+        session=session,
+        task=task,
+        new_status="waiting_user",
+        current_step=current_step,
+        waiting_reason=current_step,
+        error_code=None,
+        message="确认后的岗位分析完成，等待用户决定",
+    )
+
+
 async def fill_message_for_task(
     session: AsyncSession,
     task: ApplicationTask,
@@ -615,6 +824,9 @@ async def handle_browser_event(
                 "target_url": _universal_target(task.target_url),
                 "page_identity": page_identity,
                 "collection_message_id": envelope.message_id,
+                "source_url": response.source_url,
+                "captured_at": response.captured_at.isoformat(),
+                "collector_version": response.collector_version,
                 "extraction_mode": response.extraction_mode,
                 "requires_confirmation": confirmation_fields,
                 "proposed_job": response.extraction.model_dump(mode="json"),

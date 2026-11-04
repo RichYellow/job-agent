@@ -4,6 +4,8 @@ const nodes = {
     resume: document.querySelector("#resume-select"),
     analyze: document.querySelector("#analyze-button"),
     constraints: document.querySelector("#constraint-summary"),
+    confirmationPanel: document.querySelector("#job-confirmation-panel"),
+    confirmJob: document.querySelector("#confirm-job-button"),
     analysisPanel: document.querySelector("#analysis-panel"),
     score: document.querySelector("#match-score"),
     badge: document.querySelector("#recommendation-badge"),
@@ -12,6 +14,7 @@ const nodes = {
     risks: document.querySelector("#risks"),
     message: document.querySelector("#message-editor"),
     override: document.querySelector("#override-button"),
+    copy: document.querySelector("#copy-button"),
     fill: document.querySelector("#fill-button"),
     status: document.querySelector("#state-message"),
     error: document.querySelector("#panel-error"),
@@ -22,6 +25,22 @@ const state = {
     constraints: {},
     task: null,
     boundTabSessionId: null,
+    confirmationTaskId: null,
+    confirmationOriginal: {},
+};
+
+const confirmationInputs = Object.fromEntries(
+    [...document.querySelectorAll("[data-job-field]")].map((node) => [
+        node.dataset.jobField,
+        node,
+    ]),
+);
+
+const confidenceLabels = {
+    explicit: "页面明确提供",
+    inferred: "模型推断",
+    missing: "需要确认",
+    user_confirmed: "已由你确认",
 };
 
 
@@ -49,10 +68,16 @@ function replaceList(node, values, emptyText) {
 function stateLabel(panelState) {
     return {
         disconnected: "请先在扩展弹窗中连接 JobPilot",
-        unsupported_page: "请授权一个受支持的 BOSS 具体岗位页",
+        unsupported_page: "请授权一个 HTTPS 岗位详情页",
         ready: "已就绪，可分析当前岗位",
         reading: "正在读取当前页面可见岗位信息…",
+        collecting_page: "正在收集当前岗位页的可见信息…",
+        capturing_viewport: "正在截取当前可见页面用于辅助识别…",
+        extracting_job: "正在识别岗位字段…",
         analyzing: "正在执行岗位约束和简历匹配…",
+        needs_job_confirmation: "部分岗位信息需要你核对后再分析",
+        not_a_job_page: "当前页面不像具体岗位详情页，请切换页面后重试",
+        vision_unavailable: "视觉识别暂不可用，请核对页面或模型设置",
         recommended: "该岗位达到推荐阈值",
         not_recommended: "该岗位暂不推荐，可人工决定是否继续",
         needs_confirmation: "岗位关键信息不足，需要你确认",
@@ -61,6 +86,50 @@ function stateLabel(panelState) {
         confirmed: "已观察到明确发送成功证据并记录",
         error: "任务发生错误，请重新分析",
     }[panelState] || "等待操作";
+}
+
+
+function fieldDisplayValue(field, value) {
+    if (field === "requirements") {
+        return Array.isArray(value) ? value.join("\n") : "";
+    }
+    return value ?? "";
+}
+
+
+function renderJobConfirmation(panelState) {
+    const show = panelState === "needs_job_confirmation";
+    nodes.confirmationPanel.hidden = !show;
+    if (!show) {
+        if (state.task?.current_step !== "needs_job_confirmation") {
+            state.confirmationTaskId = null;
+            state.confirmationOriginal = {};
+        }
+        return;
+    }
+
+    const task = state.task;
+    const proposed = task?.draft?.proposed_job || {};
+    const required = new Set(task?.draft?.requires_confirmation || []);
+    if (state.confirmationTaskId !== task?.id) {
+        state.confirmationTaskId = task?.id || null;
+        state.confirmationOriginal = {};
+        for (const [field, input] of Object.entries(confirmationInputs)) {
+            const displayValue = fieldDisplayValue(field, proposed[field]);
+            input.value = String(displayValue);
+            state.confirmationOriginal[field] = String(displayValue);
+        }
+    }
+
+    const evidence = proposed.field_evidence || {};
+    for (const label of document.querySelectorAll("[data-confidence-for]")) {
+        const field = label.dataset.confidenceFor;
+        const confidence = evidence[field]?.confidence || "missing";
+        label.textContent = required.has(field)
+            ? "需要确认"
+            : (confidenceLabels[confidence] || confidence);
+        label.classList.toggle("needs-confirmation", required.has(field));
+    }
 }
 
 
@@ -78,11 +147,15 @@ function render() {
     nodes.analyze.hidden = !actions.includes("analyze");
     nodes.analyze.disabled = !nodes.resume.value;
     nodes.override.hidden = !actions.includes("generate_message");
+    nodes.confirmJob.hidden = !actions.includes("confirm_job");
+    nodes.copy.hidden = !actions.includes("copy_message");
     nodes.fill.hidden = !actions.includes("fill_message");
+    renderJobConfirmation(panelState);
 
     const analysis = state.task?.draft?.analysis;
     nodes.analysisPanel.hidden = !analysis && ![
-        "reading", "analyzing", "filled", "waiting_user", "confirmed",
+        "reading", "collecting_page", "capturing_viewport", "extracting_job",
+        "analyzing", "filled", "waiting_user", "confirmed",
     ].includes(panelState);
     if (!analysis) {
         nodes.score.textContent = "—";
@@ -135,7 +208,7 @@ async function loadBaseData() {
     }
     const tab = connection.authorized_tab;
     state.task = tasks.find((task) => (
-        task.adapter_key === "boss" &&
+        task.collector_key === "universal" &&
         task.target_url === tab?.url &&
         (
             !task.draft?.tab_session_id ||
@@ -181,8 +254,8 @@ async function refreshTask() {
 
 async function analyzeCurrentJob() {
     const tab = state.connection.authorized_tab;
-    if (!tab || tab.adapter_key !== "boss" || !nodes.resume.value) {
-        throw new Error("请先授权 BOSS 具体岗位页并选择简历");
+    if (!tab || tab.collector_key !== "universal" || !nodes.resume.value) {
+        throw new Error("请先授权 HTTPS 岗位详情页并选择简历");
     }
     const task = await request("/api/automation-tasks", {
         method: "POST",
@@ -191,7 +264,8 @@ async function analyzeCurrentJob() {
             mode: "semi_auto",
             resume_id: Number(nodes.resume.value),
             target_url: tab.url,
-            adapter_key: "boss",
+            collector_key: "universal",
+            adapter_key: tab.adapter_key || null,
             constraints: state.constraints,
         }),
     });
@@ -222,6 +296,58 @@ async function performTaskAction(action, message = null) {
 }
 
 
+function readConfirmedJobFields() {
+    const required = new Set(state.task?.draft?.requires_confirmation || []);
+    const fields = {};
+    for (const [field, input] of Object.entries(confirmationInputs)) {
+        const current = input.value.trim();
+        const changed = current !== (state.confirmationOriginal[field] || "");
+        if (!required.has(field) && !changed) {
+            continue;
+        }
+        if (["salary_min", "salary_max"].includes(field)) {
+            fields[field] = current === "" ? null : Number(current);
+        } else if (field === "requirements") {
+            fields[field] = current
+                .split(/\r?\n/)
+                .map((item) => item.trim())
+                .filter(Boolean);
+        } else {
+            fields[field] = current || null;
+        }
+    }
+    return fields;
+}
+
+
+async function confirmCurrentJob() {
+    if (!state.task?.id) {
+        throw new Error("当前没有等待确认的岗位");
+    }
+    state.task = await request(`/api/automation-tasks/${state.task.id}/actions`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            action: "confirm_job",
+            job_fields: readConfirmedJobFields(),
+        }),
+    });
+    state.confirmationTaskId = null;
+    state.confirmationOriginal = {};
+    render();
+}
+
+
+async function copyMessage() {
+    const message = nodes.message.value.trim();
+    if (!message) {
+        throw new Error("没有可复制的消息");
+    }
+    await navigator.clipboard.writeText(message);
+    nodes.status.textContent = "消息已复制，请回到招聘页面检查并亲自发送";
+}
+
+
 async function withBusy(button, operation) {
     button.disabled = true;
     nodes.error.textContent = "";
@@ -241,6 +367,11 @@ nodes.override.addEventListener("click", () => withBusy(
     nodes.override,
     () => performTaskAction("generate_message"),
 ));
+nodes.confirmJob.addEventListener("click", () => withBusy(
+    nodes.confirmJob,
+    confirmCurrentJob,
+));
+nodes.copy.addEventListener("click", () => withBusy(nodes.copy, copyMessage));
 nodes.fill.addEventListener("click", () => withBusy(
     nodes.fill,
     () => performTaskAction("fill_message", nodes.message.value.trim()),

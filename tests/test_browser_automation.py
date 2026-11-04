@@ -19,9 +19,11 @@ from app.repositories.automation_task import (
 )
 from app.repositories.job import get_job_by_id
 from app.schemas.browser_extension import AuthorizedTabState, ProtocolEnvelope
+from app.schemas.automation_task import UniversalJobConfirmation
 from app.services.browser_automation import (
     BrowserAutomationError,
     build_fill_plan,
+    confirm_universal_job_for_task,
     fill_message_for_task,
     generate_message_for_task,
     handle_browser_event,
@@ -484,6 +486,120 @@ async def test_universal_low_confidence_or_required_missing_field_needs_confirma
     assert task.job_id is None
     assert task.current_step == "needs_job_confirmation"
     assert task.draft_payload_json["proposed_job"]["title"] == "Python 开发工程师"
+
+
+async def test_user_confirmation_updates_allowed_fields_and_reruns_analysis(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+    response = universal_response()
+    response["extraction"]["field_evidence"]["title"] = {
+        "confidence": "inferred",
+        "evidence_type": "vision",
+        "excerpt": "Python 开发工程师",
+    }
+    response["requires_confirmation"] = ["title"]
+
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={"match_threshold": 70},
+            max_submissions=None,
+        )
+        await start_semi_auto_task(session, task, manager)
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="confirm-source",
+                message_type="job_page_collected",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc),
+                payload={
+                    "page_identity": "universal:confirm",
+                    "extraction_response": response,
+                },
+            ),
+            manager,
+            model_client=QueueClient(),
+        )
+        task = await confirm_universal_job_for_task(
+            session,
+            task,
+            UniversalJobConfirmation(title="高级 Python 开发工程师"),
+            QueueClient(
+                '{"score":82,"recommendation":"match","summary":"匹配",'
+                '"strengths":["Python"],"gaps":[],"suggestions":[]}',
+                "您好，我有 Python 项目经验，希望进一步交流。",
+            ),
+            manager=manager,
+        )
+        job = await get_job_by_id(session, task.job_id)
+        applications = await session.scalar(
+            select(func.count()).select_from(JobApplication)
+        )
+
+    assert job.title == "高级 Python 开发工程师"
+    assert job.company == "示例科技"
+    assert job.raw_data["field_evidence"]["title"]["confidence"] == "user_confirmed"
+    assert task.current_step == "analysis_ready"
+    assert applications == 0
+
+
+async def test_confirmation_rejects_stale_authorized_tab(automation_context):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={},
+            max_submissions=None,
+        )
+        task.status = "waiting_user"
+        task.current_step = "needs_job_confirmation"
+        task.waiting_reason = "needs_job_confirmation"
+        task.draft_payload_json = {
+            "tab_session_id": "old-session",
+            "page_identity": "universal:old",
+            "proposed_job": universal_response()["extraction"],
+        }
+        await session.commit()
+
+        with pytest.raises(BrowserAutomationError, match="过期"):
+            await confirm_universal_job_for_task(
+                session,
+                task,
+                UniversalJobConfirmation(title="确认标题"),
+                QueueClient(),
+                manager=manager,
+            )
 
 
 async def test_universal_collection_rejects_stale_session_and_invalid_payload(

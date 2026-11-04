@@ -30,6 +30,15 @@
             if (task.current_step === "inspect_job") {
                 return "reading";
             }
+            if (["collect_job_page", "collecting_page"].includes(task.current_step)) {
+                return "collecting_page";
+            }
+            if (task.current_step === "capturing_viewport") {
+                return "capturing_viewport";
+            }
+            if (task.current_step === "extracting_job") {
+                return "extracting_job";
+            }
             if (task.current_step === "fill_message") {
                 return "waiting_user";
             }
@@ -45,6 +54,15 @@
             if (task.current_step === "needs_confirmation") {
                 return "needs_confirmation";
             }
+            if (task.current_step === "needs_job_confirmation") {
+                return "needs_job_confirmation";
+            }
+            if (task.current_step === "not_a_job_page") {
+                return "not_a_job_page";
+            }
+            if (task.current_step === "vision_unavailable") {
+                return "vision_unavailable";
+            }
             if (task.current_step === "review_before_submit") {
                 return "filled";
             }
@@ -57,6 +75,9 @@
         if (state === "ready") {
             return ["analyze"];
         }
+        if (state === "needs_job_confirmation") {
+            return ["confirm_job"];
+        }
         if (["not_recommended", "needs_confirmation"].includes(state)) {
             return ["generate_message"];
         }
@@ -64,7 +85,7 @@
             state === "recommended" &&
             task?.draft?.analysis?.message_draft
         ) {
-            return ["fill_message"];
+            return [task?.adapter_key ? "fill_message" : "copy_message"];
         }
         if (
             state === "waiting_user" &&
@@ -75,7 +96,7 @@
                 task.draft.analysis.overridden_by_user
             )
         ) {
-            return ["fill_message"];
+            return [task?.adapter_key ? "fill_message" : "copy_message"];
         }
         return [];
     }

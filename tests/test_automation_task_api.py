@@ -372,6 +372,9 @@ async def test_boss_task_rejects_unverified_page(
         {"action": "fill_message"},
         {"action": "fill_message", "message": ""},
         {"action": "fill_message", "message": "字" * 501},
+        {"action": "confirm_job"},
+        {"action": "start", "job_fields": {"title": "不能附带"}},
+        {"action": "confirm_job", "job_fields": {"api_key": "secret"}},
     ],
 )
 async def test_automation_message_actions_validate_payload(

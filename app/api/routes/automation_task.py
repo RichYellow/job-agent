@@ -23,6 +23,7 @@ from app.api.routes.browser_extension import get_browser_session_manager
 from app.services.browser_automation import (
     BrowserAutomationError,
     create_current_job_model_client,
+    confirm_universal_job_for_task,
     fill_message_for_task,
     generate_message_for_task,
     boss_page_identity,
@@ -243,6 +244,15 @@ async def automation_task_action_endpoint(
                 task,
                 browser_manager,
                 request.message or "",
+            )
+        elif request.action == "confirm_job":
+            model_client = await create_current_job_model_client(session)
+            task = await confirm_universal_job_for_task(
+                session,
+                task,
+                request.job_fields,
+                model_client,
+                manager=browser_manager,
             )
         else:
             task = await transition_automation_task(

@@ -25,6 +25,7 @@ test("deriveSidePanelState covers the assisted application lifecycle", () => {
         [{connection, tab, task: {status: "waiting_user", current_step: "analysis_ready", draft: {analysis: {recommended: true, message_draft: "您好"}}}}, "recommended"],
         [{connection, tab, task: {status: "waiting_user", current_step: "not_recommended", draft: {analysis: {recommended: false}}}}, "not_recommended"],
         [{connection, tab, task: {status: "waiting_user", current_step: "needs_confirmation"}}, "needs_confirmation"],
+        [{connection, tab: {collector_key: "universal", adapter_key: null}, task: {status: "waiting_user", current_step: "needs_job_confirmation", draft: {proposed_job: {title: "Python"}}}}, "needs_job_confirmation"],
         [{connection, tab, task: {status: "waiting_user", current_step: "review_before_submit"}}, "filled"],
         [{connection, tab, task: {status: "waiting_user", current_step: "captcha"}}, "waiting_user"],
         [{connection, tab, task: {status: "succeeded", current_step: "submission_confirmed"}}, "confirmed"],
@@ -38,11 +39,30 @@ test("deriveSidePanelState covers the assisted application lifecycle", () => {
 
 test("availableActions never offers an automatic send action", () => {
     assert.deepEqual(availableActions("ready", null), ["analyze"]);
-    assert.deepEqual(availableActions("recommended", {draft: {analysis: {message_draft: "您好"}}}), ["fill_message"]);
+    assert.deepEqual(availableActions("recommended", {
+        adapter_key: "boss",
+        draft: {analysis: {message_draft: "您好"}},
+    }), ["fill_message"]);
     assert.deepEqual(availableActions("not_recommended", null), ["generate_message"]);
     assert.deepEqual(availableActions("needs_confirmation", null), ["generate_message"]);
+    assert.deepEqual(availableActions("needs_job_confirmation", null), ["confirm_job"]);
+    assert.deepEqual(
+        availableActions("recommended", {
+            adapter_key: null,
+            draft: {analysis: {message_draft: "您好"}},
+        }),
+        ["copy_message"],
+    );
+    assert.deepEqual(
+        availableActions("recommended", {
+            adapter_key: "boss",
+            draft: {analysis: {message_draft: "您好"}},
+        }),
+        ["fill_message"],
+    );
     assert.deepEqual(
         availableActions("waiting_user", {
+            adapter_key: "boss",
             current_step: "composer_unavailable",
             draft: {analysis: {recommended: true, message_draft: "您好"}},
         }),
@@ -77,6 +97,9 @@ test("manifest and side panel expose only the approved controls", () => {
         'id="strengths"',
         'id="risks"',
         'id="message-editor"',
+        'id="job-confirmation-panel"',
+        'id="confirm-job-button"',
+        'id="copy-button"',
         "仍然生成",
         "填入当前页面",
     ]) {
