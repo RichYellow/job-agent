@@ -100,6 +100,22 @@ class BrowserSessionManager:
             return False
         return True
 
+    async def validate_active_token(self, token: str) -> bool:
+        async with self._lock:
+            now = self._now()
+            self._discard_expired(now)
+            return (
+                token in self._session_tokens
+                and token == self._active_token
+                and self._active_websocket is not None
+            )
+
+    async def get_authorized_tab(self) -> AuthorizedTabState | None:
+        async with self._lock:
+            if self._authorized_tab is None:
+                return None
+            return self._authorized_tab.model_copy(deep=True)
+
     async def attach_connection(
         self,
         token: str,

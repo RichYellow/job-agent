@@ -1,6 +1,7 @@
 import json
 from datetime import datetime
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import ValidationError
 
@@ -202,6 +203,9 @@ async def extract_universal_job(
     evidence: UniversalPageEvidence,
     screenshot: bytes | None,
     client: OpenAICompatibleClient,
+    *,
+    screenshot_mime_type: str = "image/jpeg",
+    trace: dict[str, bool] | None = None,
 ) -> UniversalJobExtraction:
     deterministic = extract_deterministic_job(evidence)
     if deterministic is not None:
@@ -212,18 +216,83 @@ async def extract_universal_job(
         if len(screenshot) > 1_500_000:
             raise UniversalJobExtractionError("页面截图超过 1.5 MB")
         try:
+            if trace is not None:
+                trace["vision_attempted"] = True
             raw_content = await client.generate_with_images(
                 prompt,
                 [screenshot],
-                mime_type="image/jpeg",
+                mime_type=screenshot_mime_type,
             )
+            if trace is not None:
+                trace["used_vision"] = True
             return _parse_model_output(raw_content, evidence, vision_used=True)
         except LLMClientError as exc:
             if exc.status_code not in VISION_REJECTION_STATUSES:
                 raise
+            if trace is not None:
+                trace["used_text_fallback"] = True
 
     raw_content = await client.generate(prompt)
     return _parse_model_output(raw_content, evidence, vision_used=False)
+
+
+def _normalize_identity_url(url: str) -> str:
+    parsed = urlsplit(url)
+    tracking = {"fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid"}
+    pairs = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.casefold().startswith("utm_") and key.casefold() not in tracking
+    ]
+    pairs.sort(key=lambda item: item[0])
+    hostname = (parsed.hostname or "").lower()
+    if ":" in hostname:
+        hostname = f"[{hostname}]"
+    port = parsed.port
+    default_port = 443 if parsed.scheme == "https" else 80
+    netloc = hostname + (f":{port}" if port and port != default_port else "")
+    return urlunsplit(
+        (parsed.scheme.lower(), netloc, parsed.path or "/", urlencode(pairs), "")
+    )
+
+
+def _fnv1a_utf16(value: str) -> str:
+    hash_value = 2166136261
+    encoded = value.encode("utf-16-le", errors="surrogatepass")
+    for index in range(0, len(encoded), 2):
+        code_unit = encoded[index] | (encoded[index + 1] << 8)
+        hash_value ^= code_unit
+        hash_value = (hash_value * 16777619) & 0xFFFFFFFF
+    return f"{hash_value:08x}"
+
+
+def universal_page_identity(evidence: UniversalPageEvidence) -> str:
+    postings = []
+    for posting in evidence.job_postings:
+        organization = posting.get("hiringOrganization")
+        if isinstance(organization, dict):
+            organization = organization.get("name")
+        identifier = posting.get("identifier")
+        if isinstance(identifier, dict):
+            identifier = identifier.get("value")
+        postings.append(
+            {
+                "title": clean_evidence_text(str(posting.get("title") or ""))[:500],
+                "company": clean_evidence_text(str(organization or ""))[:500],
+                "identifier": clean_evidence_text(str(identifier or ""))[:500],
+            }
+        )
+    identity_input = json.dumps(
+        {
+            "url": _normalize_identity_url(evidence.source_url),
+            "page_title": clean_evidence_text(evidence.page_title)[:500],
+            "headings": evidence.headings[:4],
+            "postings": postings,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return f"universal:{_fnv1a_utf16(identity_input)}"
 
 
 def to_browser_snapshot(
