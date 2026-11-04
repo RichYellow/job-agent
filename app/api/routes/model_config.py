@@ -6,6 +6,7 @@ from app.database.models import ModelConfig
 from app.database.session import get_db
 from app.repositories.model_config import (
     get_default_model_config,
+    is_screenshot_upload_allowed,
     update_default_model_config,
 )
 from app.schemas.model_config import (
@@ -47,6 +48,7 @@ def build_model_config_response(
         api_key_configured=api_key_configured,
         model_configured=model_configured,
         configured=api_key_configured and model_configured,
+        allow_page_screenshots=is_screenshot_upload_allowed(model_config),
     )
 
 
@@ -74,11 +76,18 @@ async def update_model_config(
 ) -> ModelConfigResponse:
     """Update the default model configuration."""
 
-    model_config = await update_default_model_config(
-        session=session,
-        base_url=str(request.base_url),
-        model_name=request.model_name,
-    )
+    try:
+        model_config = await update_default_model_config(
+            session=session,
+            base_url=request.base_url,
+            model_name=request.model_name,
+            allow_page_screenshots=request.allow_page_screenshots,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="模型接口地址无效或包含不允许的认证信息",
+        ) from exc
 
     if request.api_key is not None:
         try:

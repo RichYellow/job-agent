@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -55,6 +55,16 @@ class ModelConfig(Base):
         nullable=False,
         default=True,
     )# is_active	当前是否启用
+
+    screenshot_consent_origin: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    screenshot_consent_version: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

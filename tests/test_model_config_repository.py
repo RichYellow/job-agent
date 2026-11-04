@@ -8,7 +8,9 @@ from app.database.base import Base
 from app.database.models.model_config import ModelConfig
 from app.repositories.model_config import (
     get_default_model_config,
+    is_screenshot_upload_allowed,
     save_default_model_config,
+    update_default_model_config,
 )
 
 
@@ -133,3 +135,40 @@ async def test_save_default_model_config_updates_existing_record(
     assert updated_config.id == original_config.id
     assert updated_config.base_url == "https://new.example.com/v1"
     assert updated_config.model_name == "new-model"
+
+
+async def test_repository_binds_consent_to_normalized_origin(database_session):
+    config = await update_default_model_config(
+        database_session,
+        base_url="https://API.Example.com:443/v1/chat/completions",
+        model_name="vision-model",
+        allow_page_screenshots=True,
+    )
+
+    assert config.screenshot_consent_origin == "https://api.example.com"
+    assert config.screenshot_consent_version == 1
+    assert is_screenshot_upload_allowed(config) is True
+
+    config.base_url = "https://api.example.com/another/path"
+    assert is_screenshot_upload_allowed(config) is True
+    config.base_url = "https://other.example.com/v1"
+    assert is_screenshot_upload_allowed(config) is False
+
+
+async def test_settings_origin_change_clears_existing_consent(database_session):
+    config = await update_default_model_config(
+        database_session,
+        base_url="https://api.example.com/v1",
+        model_name="vision-model",
+        allow_page_screenshots=True,
+    )
+    assert is_screenshot_upload_allowed(config) is True
+
+    config = await save_default_model_config(
+        database_session,
+        make_settings(base_url="https://other.example.com/v1"),
+    )
+
+    assert config.screenshot_consent_origin is None
+    assert config.screenshot_consent_version is None
+    assert is_screenshot_upload_allowed(config) is False

@@ -116,6 +116,7 @@ async def test_update_model_config_persists_changes(api_client):
         json={
             "base_url": "https://new.example.com/v1/",
             "model_name": " new-model ",
+            "allow_page_screenshots": False,
         },
     )
 
@@ -132,6 +133,68 @@ async def test_update_model_config_persists_changes(api_client):
         "https://new.example.com/v1"
     )
     assert get_response.json()["model_name"] == "new-model"
+
+
+async def test_screenshot_consent_is_explicit_and_origin_bound(api_client):
+    client, session_factory = api_client
+
+    enabled = await client.put(
+        "/api/model-config",
+        json={
+            "base_url": "https://api.example.com/v1/chat/completions",
+            "model_name": "vision-model",
+            "allow_page_screenshots": True,
+        },
+    )
+
+    assert enabled.status_code == 200
+    assert enabled.json()["allow_page_screenshots"] is True
+    async with session_factory() as session:
+        config = await session.get(ModelConfig, enabled.json()["id"])
+        assert config.screenshot_consent_origin == "https://api.example.com"
+        assert config.screenshot_consent_version == 1
+
+    same_origin = await client.put(
+        "/api/model-config",
+        json={
+            "base_url": "https://api.example.com/other/path",
+            "model_name": "vision-model",
+            "allow_page_screenshots": True,
+        },
+    )
+    assert same_origin.status_code == 200
+    assert same_origin.json()["allow_page_screenshots"] is True
+
+    changed_origin = await client.put(
+        "/api/model-config",
+        json={
+            "base_url": "https://other.example.com/v1",
+            "model_name": "vision-model",
+            "allow_page_screenshots": False,
+        },
+    )
+    assert changed_origin.status_code == 200
+    assert changed_origin.json()["allow_page_screenshots"] is False
+    async with session_factory() as session:
+        config = await session.get(ModelConfig, changed_origin.json()["id"])
+        assert config.screenshot_consent_origin is None
+        assert config.screenshot_consent_version is None
+
+
+async def test_model_config_rejects_endpoint_credentials(api_client):
+    client, _ = api_client
+
+    response = await client.put(
+        "/api/model-config",
+        json={
+            "base_url": "https://user:secret@api.example.com/v1",
+            "model_name": "test-model",
+            "allow_page_screenshots": True,
+        },
+    )
+
+    assert response.status_code == 422
+    assert "secret" not in response.text
 
 
 async def test_update_model_config_rejects_invalid_url(api_client):
@@ -212,6 +275,8 @@ async def test_settings_page_shows_model_configuration(api_client):
     assert response.status_code == 200
     assert "大模型与 API 设置" in response.text
     assert "js/model_settings.js" in response.text
+    assert 'id="allow-page-screenshots"' in response.text
+    assert "当前授权岗位页的可见截图" in response.text
 
 
 async def test_update_model_config_creates_missing_config_and_api_key(

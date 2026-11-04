@@ -2,11 +2,21 @@ const modelForm = document.getElementById("model-settings-form");
 const modelBaseUrl = document.getElementById("model-base-url");
 const modelName = document.getElementById("model-name");
 const modelApiKey = document.getElementById("model-api-key");
+const allowPageScreenshots = document.getElementById("allow-page-screenshots");
 const modelStatus = document.getElementById("model-config-status");
 const modelMessage = document.getElementById("model-settings-message");
 const modelSave = document.getElementById("model-save");
 const modelTest = document.getElementById("model-test");
 const modelTestResult = document.getElementById("model-test-result");
+let consentedEndpointOrigin = null;
+
+function endpointOrigin(value) {
+    try {
+        return new URL(value).origin;
+    } catch {
+        return null;
+    }
+}
 
 async function requestModelJson(url, options = {}) {
     const response = await fetch(url, options);
@@ -40,12 +50,18 @@ async function loadModelConfig() {
         const config = await requestModelJson("/api/model-config");
         modelBaseUrl.value = config.base_url;
         modelName.value = config.model_name;
+        allowPageScreenshots.checked = Boolean(config.allow_page_screenshots);
+        consentedEndpointOrigin = config.allow_page_screenshots
+            ? endpointOrigin(config.base_url)
+            : null;
         renderModelStatus(config);
     } catch (error) {
         try {
             const status = await requestModelJson("/api/config/status");
             modelBaseUrl.value = status.base_url ?? "";
             modelName.value = status.model ?? "";
+            allowPageScreenshots.checked = false;
+            consentedEndpointOrigin = null;
             renderModelStatus({
                 ...status,
                 model_configured: Boolean(status.model_configured),
@@ -59,6 +75,15 @@ async function loadModelConfig() {
     }
 }
 
+modelBaseUrl.addEventListener("input", () => {
+    if (
+        consentedEndpointOrigin &&
+        endpointOrigin(modelBaseUrl.value.trim()) !== consentedEndpointOrigin
+    ) {
+        allowPageScreenshots.checked = false;
+    }
+});
+
 modelForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     modelSave.disabled = true;
@@ -66,6 +91,7 @@ modelForm.addEventListener("submit", async (event) => {
     const payload = {
         base_url: modelBaseUrl.value.trim(),
         model_name: modelName.value.trim(),
+        allow_page_screenshots: allowPageScreenshots.checked,
     };
     if (modelApiKey.value.trim()) {
         payload.api_key = modelApiKey.value.trim();
@@ -77,6 +103,10 @@ modelForm.addEventListener("submit", async (event) => {
             body: JSON.stringify(payload),
         });
         modelApiKey.value = "";
+        allowPageScreenshots.checked = Boolean(config.allow_page_screenshots);
+        consentedEndpointOrigin = config.allow_page_screenshots
+            ? endpointOrigin(config.base_url)
+            : null;
         renderModelStatus(config);
         modelMessage.textContent = "模型配置已保存";
         modelMessage.className = "form-message success";
