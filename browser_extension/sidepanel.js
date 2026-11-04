@@ -103,10 +103,10 @@ function fieldDisplayValue(field, value) {
 
 
 function renderJobConfirmation(panelState) {
-    const editable = panelState === "needs_job_confirmation";
-    const proposed = state.task?.draft?.proposed_job;
-    const summary = state.task?.draft?.job_summary;
-    const job = proposed || summary;
+    const {job, editable} = JobPilotSidePanelState.jobDetailsForPanel(
+        state.task,
+        panelState,
+    );
     const show = Boolean(job);
     nodes.confirmationPanel.hidden = !show;
     if (!show) {

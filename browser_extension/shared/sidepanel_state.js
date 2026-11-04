@@ -113,5 +113,18 @@
         return [];
     }
 
-    return {availableActions, deriveSidePanelState};
+    function jobDetailsForPanel(task, panelState) {
+        const proposed = task?.draft?.proposed_job;
+        const summary = task?.draft?.job_summary;
+        const job = proposed || summary || null;
+        if (!job) {
+            return {job: null, editable: false};
+        }
+        return {
+            job,
+            editable: panelState === "needs_job_confirmation" && Boolean(proposed),
+        };
+    }
+
+    return {availableActions, deriveSidePanelState, jobDetailsForPanel};
 }));

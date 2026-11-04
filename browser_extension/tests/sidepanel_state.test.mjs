@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const {
     availableActions,
     deriveSidePanelState,
+    jobDetailsForPanel,
 } = require("../shared/sidepanel_state.js");
 
 const connection = {connected: true};
@@ -110,4 +111,26 @@ test("manifest and side panel expose only the approved controls", () => {
         assert.equal(html.includes(marker), true, marker);
     }
     assert.equal(/<button[^>]*>\s*发送\s*<\/button>/.test(html), false);
+});
+
+
+test("confident and confirmation results both expose bounded job details", () => {
+    const summary = {
+        title: "Python 开发工程师",
+        field_evidence: {
+            title: {
+                confidence: "explicit",
+                evidence_type: "visible_text",
+                excerpt: "Python 开发工程师",
+            },
+        },
+    };
+    assert.deepEqual(
+        jobDetailsForPanel({draft: {job_summary: summary}}, "recommended"),
+        {job: summary, editable: false},
+    );
+    assert.deepEqual(
+        jobDetailsForPanel({draft: {proposed_job: summary}}, "needs_job_confirmation"),
+        {job: summary, editable: true},
+    );
 });
