@@ -6,8 +6,16 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.universal_job import JobFieldEvidence
 
-FieldConfidence = Literal["explicit", "missing", "uncertain"]
+
+FieldConfidence = Literal[
+    "explicit",
+    "inferred",
+    "missing",
+    "uncertain",
+    "user_confirmed",
+]
 AnalysisRecommendation = Literal[
     "strong_match",
     "match",
@@ -47,6 +55,7 @@ class BrowserJobSnapshot(CurrentJobModel):
     description: str | None = Field(default=None, max_length=20000)
     requirements: list[str] = Field(default_factory=list, max_length=50)
     field_confidence: dict[str, FieldConfidence] = Field(default_factory=dict)
+    field_evidence: dict[str, JobFieldEvidence] = Field(default_factory=dict)
 
     @field_validator(
         "adapter_version",
@@ -95,6 +104,15 @@ class BrowserJobSnapshot(CurrentJobModel):
             raise ValueError("字段置信信息过多")
         if any(not key or len(key) > 100 for key in value):
             raise ValueError("字段置信键无效")
+        return value
+
+    @field_validator("field_evidence")
+    @classmethod
+    def validate_field_evidence(cls, value: dict[str, JobFieldEvidence]):
+        if len(value) > 30:
+            raise ValueError("字段证据过多")
+        if any(not key or len(key) > 100 for key in value):
+            raise ValueError("字段证据键无效")
         return value
 
     @model_validator(mode="after")
