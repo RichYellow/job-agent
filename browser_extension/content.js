@@ -57,6 +57,16 @@
         return null;
     }
 
+    function selectedCollector() {
+        if (
+            typeof JobPilotUniversalCollector !== "undefined" &&
+            JobPilotUniversalCollector.supports(window.location.href)
+        ) {
+            return JobPilotUniversalCollector;
+        }
+        return null;
+    }
+
     function trackBossPage(taskId, adapter) {
         if (stopPageObserver) {
             stopPageObserver();

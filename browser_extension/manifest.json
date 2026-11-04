@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "JobPilot 浏览器助手",
   "version": "0.1.0",
-  "description": "连接本地 JobPilot，并在用户授权的当前标签页中执行半自动填写。",
+  "description": "连接本地 JobPilot，读取用户授权的当前岗位页并执行半自动填写。",
   "permissions": [
     "activeTab",
     "sidePanel",

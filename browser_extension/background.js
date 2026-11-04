@@ -1,4 +1,9 @@
-importScripts("shared/protocol.js", "adapters/mock.js", "adapters/boss.js");
+importScripts(
+    "shared/protocol.js",
+    "shared/universal_collector.js",
+    "adapters/mock.js",
+    "adapters/boss.js",
+);
 
 const API_BASE = "http://127.0.0.1:8000";
 const WS_BASE = "ws://127.0.0.1:8000";
@@ -153,6 +158,7 @@ async function authorizeCurrentTab() {
         target: {tabId: tab.id},
         files: [
             "shared/protocol.js",
+            "shared/universal_collector.js",
             "adapters/mock.js",
             "adapters/boss.js",
             "content.js",
