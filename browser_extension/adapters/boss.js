@@ -78,8 +78,16 @@
     }
 
     function uniqueElement(container, selectors) {
-        const elements = queryVisible(container, selectors);
-        return elements.length === 1 ? elements[0] : null;
+        for (const selector of selectors) {
+            const elements = queryVisible(container, [selector]);
+            if (elements.length > 1) {
+                return null;
+            }
+            if (elements.length === 1) {
+                return elements[0];
+            }
+        }
+        return null;
     }
 
     function uniqueText(container, selectors, maxLength) {

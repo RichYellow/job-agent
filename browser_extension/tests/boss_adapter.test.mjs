@@ -126,6 +126,18 @@ test("inspect returns a sanitized normalized visible snapshot", () => {
 });
 
 
+test("inspect prefers the outer job container when a detail box is nested inside", () => {
+    const document = completeDocument();
+    document.selectorMap.set(".job-detail-box", [new FakeElement("职位描述卡片")]);
+
+    const result = JobPilotBossAdapter.inspect(document, document.location.href);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.snapshot.title, "AI Agent 开发工程师");
+    assert.equal(result.snapshot.company, "示例科技");
+});
+
+
 test("inspect marks optional missing fields and rejects ambiguous critical fields", () => {
     const document = completeDocument();
     const root = document.querySelectorAll(".job-detail-container")[0];
