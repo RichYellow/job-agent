@@ -225,3 +225,35 @@ def test_deterministic_extraction_requires_one_complete_posting():
     assert extract_deterministic_job(
         page_evidence(job_postings=[complete_posting() | {"description": "short"}])
     ) is None
+
+
+def test_deterministic_extraction_rejects_unrelated_or_contradictory_posting():
+    assert extract_deterministic_job(
+        page_evidence(
+            job_postings=[
+                complete_posting()
+                | {"url": "https://other.example.com/jobs/999"}
+            ]
+        )
+    ) is None
+    assert extract_deterministic_job(
+        page_evidence(
+            page_title="Go 工程师 - 另一家公司",
+            headings=["Go 工程师", "另一家公司"],
+            visible_text="Go 工程师 另一家公司 负责 Go 服务研发",
+            job_postings=[complete_posting()],
+        )
+    ) is None
+
+
+@pytest.mark.asyncio
+async def test_model_cannot_pair_real_excerpt_with_fabricated_direct_fields():
+    payload = valid_model_payload()
+    payload["title"] = "虚构 CEO"
+    payload["company"] = "不存在公司"
+    payload["field_evidence"]["title"]["excerpt"] = "Python 开发工程师"
+    payload["field_evidence"]["company"]["excerpt"] = "示例科技"
+    client = FakeClient(text=json.dumps(payload, ensure_ascii=False))
+
+    with pytest.raises(UniversalJobExtractionError, match="字段值"):
+        await extract_universal_job(page_evidence(), None, client)

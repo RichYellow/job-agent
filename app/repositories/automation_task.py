@@ -230,7 +230,11 @@ async def transition_automation_task(
         if new_status == "waiting_user"
         else None
     )
-    task.error_code = error_code if new_status == "failed" else None
+    task.error_code = (
+        error_code
+        if new_status in {"failed", "waiting_user"}
+        else None
+    )
 
     await append_automation_task_event(
         session=session,

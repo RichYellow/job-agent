@@ -46,6 +46,9 @@ test("availableActions never offers an automatic send action", () => {
     assert.deepEqual(availableActions("not_recommended", null), ["generate_message"]);
     assert.deepEqual(availableActions("needs_confirmation", null), ["generate_message"]);
     assert.deepEqual(availableActions("needs_job_confirmation", null), ["confirm_job"]);
+    assert.deepEqual(availableActions("vision_unavailable", null), ["retry_analysis"]);
+    assert.deepEqual(availableActions("not_a_job_page", null), ["retry_analysis"]);
+    assert.deepEqual(availableActions("page_changed", null), ["retry_analysis"]);
     assert.deepEqual(
         availableActions("recommended", {
             adapter_key: null,
@@ -98,6 +101,7 @@ test("manifest and side panel expose only the approved controls", () => {
         'id="risks"',
         'id="message-editor"',
         'id="job-confirmation-panel"',
+        'id="job-evidence-list"',
         'id="confirm-job-button"',
         'id="copy-button"',
         "仍然生成",

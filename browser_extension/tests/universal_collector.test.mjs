@@ -15,6 +15,8 @@ class FakeElement {
         this.value = options.value || "";
         this.attributes = options.attributes || {};
         this.style = options.style || {};
+        this.children = options.children || [];
+        this.childNodes = options.childNodes || [];
     }
 
     getAttribute(name) {
@@ -174,4 +176,60 @@ test("identity changes for SPA job headings but ignores timers ads and tracking"
         JobPilotUniversalCollector.pageIdentity(nextJob),
     );
     assert.equal(JobPilotUniversalCollector.requiresScreenshot(first), true);
+});
+
+
+test("visible evidence reads direct text once and excludes form descendants", () => {
+    const wrapper = new FakeElement("岗位正文 私密选项", {
+        children: [{}, {}],
+        childNodes: [],
+    });
+    const description = new FakeElement("岗位正文", {
+        childNodes: [{nodeType: 3, nodeValue: "岗位正文"}],
+    });
+    const select = new FakeElement("私密选项", {tagName: "SELECT"});
+    const evidence = JobPilotUniversalCollector.collect(
+        new FakeDocument({elements: [wrapper, description, select]}),
+        "https://careers.example.com/jobs/123",
+    );
+
+    assert.equal(evidence.visible_text, "岗位正文");
+    assert.equal(evidence.visible_text.includes("私密选项"), false);
+});
+
+
+test("identity detects ordinary-text SPA switches and ignores unrelated ad headings", () => {
+    const first = JobPilotUniversalCollector.collect(
+        new FakeDocument({
+            title: "岗位详情",
+            headings: ["广告 A", "招聘职位"],
+            elements: [new FakeElement("Python 开发工程师 示例科技 负责平台研发")],
+        }),
+        "https://careers.example.com/jobs/current",
+    );
+    const adChanged = JobPilotUniversalCollector.collect(
+        new FakeDocument({
+            title: "岗位详情",
+            headings: ["广告 B", "招聘职位"],
+            elements: [new FakeElement("Python 开发工程师 示例科技 负责平台研发")],
+        }),
+        "https://careers.example.com/jobs/current",
+    );
+    const nextJob = JobPilotUniversalCollector.collect(
+        new FakeDocument({
+            title: "岗位详情",
+            headings: ["广告 B", "招聘职位"],
+            elements: [new FakeElement("Go 开发工程师 另一家公司 负责 Go 服务")],
+        }),
+        "https://careers.example.com/jobs/current",
+    );
+
+    assert.equal(
+        JobPilotUniversalCollector.pageIdentity(first),
+        JobPilotUniversalCollector.pageIdentity(adChanged),
+    );
+    assert.notEqual(
+        JobPilotUniversalCollector.pageIdentity(first),
+        JobPilotUniversalCollector.pageIdentity(nextJob),
+    );
 });

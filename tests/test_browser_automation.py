@@ -27,6 +27,7 @@ from app.services.browser_automation import (
     fill_message_for_task,
     generate_message_for_task,
     handle_browser_event,
+    retry_universal_collection_for_task,
     start_semi_auto_task,
 )
 from app.services.browser_session import BrowserSessionManager
@@ -391,6 +392,14 @@ async def test_universal_task_collects_then_analyzes_without_operation_adapter(
         assert task.status == "waiting_user"
         assert task.current_step == "analysis_ready"
         assert task.draft_payload_json["page_identity"] == "universal:1234abcd"
+        assert task.draft_payload_json["job_summary"]["title"] == "Python 开发工程师"
+        assert (
+            task.draft_payload_json["job_summary"]["field_evidence"]["title"]["evidence_type"]
+            == "vision"
+        )
+        assert len(
+            task.draft_payload_json["job_summary"]["field_evidence"]["title"]["excerpt"]
+        ) <= 160
         with pytest.raises(BrowserAutomationError, match="操作适配器"):
             await fill_message_for_task(
                 session,
@@ -486,6 +495,11 @@ async def test_universal_low_confidence_or_required_missing_field_needs_confirma
     assert task.job_id is None
     assert task.current_step == "needs_job_confirmation"
     assert task.draft_payload_json["proposed_job"]["title"] == "Python 开发工程师"
+    assert all(
+        len(item["excerpt"]) <= 160
+        for item in task.draft_payload_json["proposed_job"]["field_evidence"].values()
+        if item["excerpt"] is not None
+    )
 
 
 async def test_user_confirmation_updates_allowed_fields_and_reruns_analysis(
@@ -600,6 +614,126 @@ async def test_confirmation_rejects_stale_authorized_tab(automation_context):
                 QueueClient(),
                 manager=manager,
             )
+
+
+async def test_universal_task_error_becomes_recoverable_waiting_state(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={},
+            max_submissions=None,
+        )
+        await start_semi_auto_task(session, task, manager)
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="extract-failed",
+                message_type="task_error",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc),
+                payload={"code": "screenshot_consent_required"},
+            ),
+            manager,
+        )
+        assert task.status == "waiting_user"
+        assert task.current_step == "vision_unavailable"
+        assert task.error_code == "screenshot_consent_required"
+        await retry_universal_collection_for_task(session, task, manager)
+        assert task.status == "running"
+        assert task.current_step == "collect_job_page"
+
+
+async def test_same_url_page_identity_change_during_matching_prevents_persist(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+
+    class IdentityChangingClient(QueueClient):
+        async def generate(self, prompt):
+            await manager.invalidate_task_page_identity(
+                task.id,
+                "tab-session-1",
+                "universal:next-job",
+            )
+            return await super().generate(prompt)
+
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={},
+            max_submissions=None,
+        )
+        await start_semi_auto_task(session, task, manager)
+        await manager.bind_task_page_identity(
+            task.id,
+            "tab-session-1",
+            "universal:original",
+        )
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="identity-change",
+                message_type="job_page_collected",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc),
+                payload={
+                    "page_identity": "universal:original",
+                    "extraction_response": universal_response(),
+                },
+            ),
+            manager,
+            model_client=IdentityChangingClient(
+                '{"score":80,"recommendation":"match","summary":"匹配",'
+                '"strengths":[],"gaps":[],"suggestions":[]}',
+                "您好",
+            ),
+        )
+        applications = await session.scalar(
+            select(func.count()).select_from(JobApplication)
+        )
+        jobs = await session.scalar(
+            select(func.count()).select_from(Job).where(
+                Job.source_platform == "universal"
+            )
+        )
+
+    assert applications == 0
+    assert jobs == 0
+    assert task.status == "waiting_user"
+    assert task.current_step == "page_changed"
 
 
 async def test_universal_collection_rejects_stale_session_and_invalid_payload(

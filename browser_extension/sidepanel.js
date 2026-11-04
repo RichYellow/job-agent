@@ -5,6 +5,8 @@ const nodes = {
     analyze: document.querySelector("#analyze-button"),
     constraints: document.querySelector("#constraint-summary"),
     confirmationPanel: document.querySelector("#job-confirmation-panel"),
+    confirmationHeading: document.querySelector("#job-details-heading"),
+    evidenceList: document.querySelector("#job-evidence-list"),
     confirmJob: document.querySelector("#confirm-job-button"),
     analysisPanel: document.querySelector("#analysis-panel"),
     score: document.querySelector("#match-score"),
@@ -27,6 +29,7 @@ const state = {
     boundTabSessionId: null,
     confirmationTaskId: null,
     confirmationOriginal: {},
+    primaryAction: "analyze",
 };
 
 const confirmationInputs = Object.fromEntries(
@@ -78,6 +81,8 @@ function stateLabel(panelState) {
         needs_job_confirmation: "部分岗位信息需要你核对后再分析",
         not_a_job_page: "当前页面不像具体岗位详情页，请切换页面后重试",
         vision_unavailable: "视觉识别暂不可用，请核对页面或模型设置",
+        collection_error: "岗位页面读取失败，请检查页面后重试",
+        page_changed: "岗位页面已变化，请重新分析当前页面",
         recommended: "该岗位达到推荐阈值",
         not_recommended: "该岗位暂不推荐，可人工决定是否继续",
         needs_confirmation: "岗位关键信息不足，需要你确认",
@@ -98,7 +103,11 @@ function fieldDisplayValue(field, value) {
 
 
 function renderJobConfirmation(panelState) {
-    const show = panelState === "needs_job_confirmation";
+    const editable = panelState === "needs_job_confirmation";
+    const proposed = state.task?.draft?.proposed_job;
+    const summary = state.task?.draft?.job_summary;
+    const job = proposed || summary;
+    const show = Boolean(job);
     nodes.confirmationPanel.hidden = !show;
     if (!show) {
         if (state.task?.current_step !== "needs_job_confirmation") {
@@ -109,19 +118,25 @@ function renderJobConfirmation(panelState) {
     }
 
     const task = state.task;
-    const proposed = task?.draft?.proposed_job || {};
     const required = new Set(task?.draft?.requires_confirmation || []);
     if (state.confirmationTaskId !== task?.id) {
         state.confirmationTaskId = task?.id || null;
         state.confirmationOriginal = {};
         for (const [field, input] of Object.entries(confirmationInputs)) {
-            const displayValue = fieldDisplayValue(field, proposed[field]);
+            const displayValue = fieldDisplayValue(field, job[field]);
             input.value = String(displayValue);
+            input.readOnly = !editable;
             state.confirmationOriginal[field] = String(displayValue);
         }
     }
+    nodes.confirmationHeading.textContent = editable
+        ? "确认岗位信息"
+        : "识别到的岗位信息";
+    for (const input of Object.values(confirmationInputs)) {
+        input.readOnly = !editable;
+    }
 
-    const evidence = proposed.field_evidence || {};
+    const evidence = job.field_evidence || {};
     for (const label of document.querySelectorAll("[data-confidence-for]")) {
         const field = label.dataset.confidenceFor;
         const confidence = evidence[field]?.confidence || "missing";
@@ -129,6 +144,13 @@ function renderJobConfirmation(panelState) {
             ? "需要确认"
             : (confidenceLabels[confidence] || confidence);
         label.classList.toggle("needs-confirmation", required.has(field));
+    }
+    nodes.evidenceList.replaceChildren();
+    for (const [field, item] of Object.entries(evidence)) {
+        const row = document.createElement("li");
+        const excerpt = item?.excerpt ? ` · ${item.excerpt}` : "";
+        row.textContent = `${field}：${confidenceLabels[item?.confidence] || item?.confidence || "未知"} · ${item?.evidence_type || "未知来源"}${excerpt}`;
+        nodes.evidenceList.append(row);
     }
 }
 
@@ -144,7 +166,10 @@ function render() {
     nodes.status.textContent = state.task?.current_step === "composer_unavailable"
         ? "请先在招聘页面亲自点击“立即沟通”，再重试填入"
         : stateLabel(panelState);
-    nodes.analyze.hidden = !actions.includes("analyze");
+    const retry = actions.includes("retry_analysis");
+    state.primaryAction = retry ? "retry_analysis" : "analyze";
+    nodes.analyze.hidden = !actions.includes("analyze") && !retry;
+    nodes.analyze.textContent = retry ? "重新分析当前岗位" : "分析当前岗位";
     nodes.analyze.disabled = !nodes.resume.value;
     nodes.override.hidden = !actions.includes("generate_message");
     nodes.confirmJob.hidden = !actions.includes("confirm_job");
@@ -362,7 +387,14 @@ async function withBusy(button, operation) {
 
 
 nodes.resume.addEventListener("change", render);
-nodes.analyze.addEventListener("click", () => withBusy(nodes.analyze, analyzeCurrentJob));
+nodes.analyze.addEventListener("click", () => withBusy(
+    nodes.analyze,
+    () => (
+        state.primaryAction === "retry_analysis"
+            ? performTaskAction("continue")
+            : analyzeCurrentJob()
+    ),
+));
 nodes.override.addEventListener("click", () => withBusy(
     nodes.override,
     () => performTaskAction("generate_message"),

@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -101,6 +102,15 @@ def extract_deterministic_job(
     posting_url = str(posting.get("url") or evidence.source_url)
     if not title or not company or len(description) < 80 or not posting_url.startswith("https://"):
         return None
+    if _normalize_identity_url(posting_url) != _normalize_identity_url(
+        evidence.source_url
+    ):
+        return None
+    visible_corpus = clean_evidence_text(
+        " ".join([evidence.page_title, *evidence.headings, evidence.visible_text])
+    ).casefold()
+    if title.casefold() not in visible_corpus or company.casefold() not in visible_corpus:
+        return None
 
     location = _location_name(posting)
     requirements = _list_text(
@@ -188,7 +198,16 @@ def _parse_model_output(
             ]
         )
     ).casefold()
-    for field_evidence in extraction.field_evidence.values():
+    direct_fields = {
+        "title",
+        "company",
+        "location",
+        "salary_text",
+        "experience_level",
+        "education_level",
+        "employment_type",
+    }
+    for field_name, field_evidence in extraction.field_evidence.items():
         if field_evidence.evidence_type in {"visible_text", "json_ld"}:
             if (field_evidence.excerpt or "").casefold() not in corpus:
                 raise UniversalJobExtractionError("模型字段缺少页面证据支持")
@@ -196,6 +215,14 @@ def _parse_model_output(
             raise UniversalJobExtractionError("文本抽取不得声明视觉证据")
         if field_evidence.evidence_type == "user" or field_evidence.confidence == "user_confirmed":
             raise UniversalJobExtractionError("模型不得伪造用户确认")
+        value = getattr(extraction, field_name, None)
+        if field_name in direct_fields and value not in (None, ""):
+            normalized_value = clean_evidence_text(str(value)).casefold()
+            normalized_excerpt = clean_evidence_text(
+                field_evidence.excerpt or ""
+            ).casefold()
+            if normalized_value not in normalized_excerpt:
+                raise UniversalJobExtractionError("模型字段值与证据摘录不一致")
     return extraction
 
 
@@ -266,6 +293,46 @@ def _fnv1a_utf16(value: str) -> str:
     return f"{hash_value:08x}"
 
 
+_DYNAMIC_HEADING_MARKERS = (
+    "广告",
+    "推广",
+    "倒计时",
+    "在线",
+    "推荐职位",
+    "热门职位",
+)
+_GENERIC_JOB_HEADINGS = {
+    "岗位详情",
+    "招聘职位",
+    "招聘信息",
+    "职位描述",
+    "职位详情",
+}
+
+
+def _stable_identity_headings(headings: list[str]) -> list[str]:
+    stable: list[str] = []
+    for heading in headings:
+        cleaned = clean_evidence_text(heading)[:300]
+        folded = cleaned.casefold()
+        if not cleaned or any(marker in folded for marker in _DYNAMIC_HEADING_MARKERS):
+            continue
+        stable.append(cleaned)
+        if len(stable) == 2:
+            break
+    return stable
+
+
+def _stable_identity_text(value: str) -> str:
+    cleaned = clean_evidence_text(value)[:1200]
+    cleaned = re.sub(
+        r"(?:刚刚活跃|今日活跃|本周活跃|在线|广告倒计时\s*\d+\s*秒)",
+        " ",
+        cleaned,
+    )
+    return clean_evidence_text(re.sub(r"\d+", "#", cleaned))
+
+
 def universal_page_identity(evidence: UniversalPageEvidence) -> str:
     postings = []
     for posting in evidence.job_postings:
@@ -282,11 +349,20 @@ def universal_page_identity(evidence: UniversalPageEvidence) -> str:
                 "identifier": clean_evidence_text(str(identifier or ""))[:500],
             }
         )
+    stable_headings = _stable_identity_headings(evidence.headings)
+    has_specific_heading = any(
+        heading not in _GENERIC_JOB_HEADINGS for heading in stable_headings
+    )
     identity_input = json.dumps(
         {
             "url": _normalize_identity_url(evidence.source_url),
             "page_title": clean_evidence_text(evidence.page_title)[:500],
-            "headings": evidence.headings[:4],
+            "headings": stable_headings,
+            "visible_core": (
+                ""
+                if postings or has_specific_heading
+                else _stable_identity_text(evidence.visible_text)
+            ),
             "postings": postings,
         },
         ensure_ascii=False,

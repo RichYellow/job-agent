@@ -267,7 +267,19 @@ async function uploadJobEvidence(message, sender) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-        throw new Error(payload.detail || "岗位页面提取失败");
+        const error = new Error(payload.detail || "岗位页面提取失败");
+        if (response.status === 403) {
+            error.code = "screenshot_consent_required";
+        } else if (response.status === 409) {
+            error.code = "page_changed";
+        } else if (response.status === 422) {
+            error.code = "not_a_job_page";
+        } else if (response.status >= 500) {
+            error.code = "vision_unavailable";
+        } else {
+            error.code = "extraction_failed";
+        }
+        throw error;
     }
 
     const currentTab = await chrome.tabs.get(authorizedTabId).catch(() => null);
@@ -292,6 +304,43 @@ async function uploadJobEvidence(message, sender) {
     sendEnvelope("job_page_collected", message.taskId, {
         page_identity: message.pageIdentity,
         extraction_response: payload,
+    });
+}
+
+
+async function reportPageIdentityChange(message, sender) {
+    if (!JobPilotViewportCapture.matchesAuthorizedSender({
+        senderTabId: sender.tab?.id,
+        authorizedTabId,
+        eventTabSessionId: message.tabSessionId,
+        authorizedTabSessionId: tabSessionId,
+    })) {
+        throw new Error("页面变化来自未授权标签页或过期会话");
+    }
+    const response = await fetch(
+        `${API_BASE}/api/browser-extension/job-page-identity-changed`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${sessionToken}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                task_id: message.taskId,
+                tab_session_id: message.tabSessionId,
+                previous_page_identity: message.previousPageIdentity,
+                page_identity: message.pageIdentity,
+                url: message.url,
+            }),
+        },
+    );
+    if (!response.ok) {
+        throw new Error("页面身份失效登记失败");
+    }
+    sendEnvelope("page_changed", message.taskId, {
+        previous_page_identity: message.previousPageIdentity,
+        page_identity: message.pageIdentity,
+        url: message.url,
     });
 }
 
@@ -352,6 +401,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             await uploadJobEvidence(message, sender);
             return {ok: true};
         }
+        if (message.type === "job_page_identity_changed") {
+            await reportPageIdentityChange(message, sender);
+            return {ok: true};
+        }
         if (message.type === "open_side_panel") {
             if (!authorizedTabId || authorizedCollectorKey !== "universal") {
                 throw new Error("请先授权 HTTPS 岗位页");
@@ -372,7 +425,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         throw new Error("不支持的扩展消息");
     })().then(sendResponse).catch((error) => {
-        sendResponse({ok: false, error: error.message});
+        sendResponse({
+            ok: false,
+            error: error.message,
+            error_code: error.code || "content_script_error",
+        });
     });
     return true;
 });

@@ -63,6 +63,15 @@
             if (task.current_step === "vision_unavailable") {
                 return "vision_unavailable";
             }
+            if (task.current_step === "analysis_error") {
+                return "vision_unavailable";
+            }
+            if (task.current_step === "collection_error") {
+                return "collection_error";
+            }
+            if (task.current_step === "page_changed") {
+                return "page_changed";
+            }
             if (task.current_step === "review_before_submit") {
                 return "filled";
             }
@@ -77,6 +86,9 @@
         }
         if (state === "needs_job_confirmation") {
             return ["confirm_job"];
+        }
+        if (["vision_unavailable", "not_a_job_page", "collection_error", "page_changed"].includes(state)) {
+            return ["retry_analysis"];
         }
         if (["not_recommended", "needs_confirmation"].includes(state)) {
             return ["generate_message"];

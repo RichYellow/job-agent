@@ -1,16 +1,17 @@
+import hashlib
+from dataclasses import dataclass
+from email import policy
+from email.parser import BytesParser
 from collections.abc import Awaitable, Callable
 from typing import Annotated
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from fastapi import (
     APIRouter,
     Depends,
-    File,
-    Form,
     Header,
     HTTPException,
     Request,
-    UploadFile,
     WebSocket,
     WebSocketDisconnect,
     status,
@@ -25,6 +26,7 @@ from app.schemas.browser_extension import (
     PairingChallenge,
     PairingRequest,
     PairingResponse,
+    PageIdentityChange,
     ProtocolEnvelope,
 )
 from app.services.browser_session import (
@@ -35,6 +37,7 @@ from app.services.browser_session import (
 )
 from app.database.session import AsyncSessionLocal, get_db
 from app.repositories.automation_task import (
+    get_automation_task_by_id,
     pause_running_tasks_for_browser_loss,
 )
 from app.repositories.resume import list_resumes
@@ -68,6 +71,9 @@ router = APIRouter(
 MAX_EXTENSION_MESSAGE_BYTES = 64 * 1024
 MAX_EVIDENCE_JSON_BYTES = 500_000
 MAX_SCREENSHOT_BYTES = 1_572_864
+MAX_EXTRACTION_REQUEST_BYTES = (
+    MAX_EVIDENCE_JSON_BYTES + MAX_SCREENSHOT_BYTES + 128 * 1024
+)
 ALLOWED_SCREENSHOT_TYPES = {"image/png", "image/jpeg", "image/webp"}
 LOOPBACK_CLIENTS = {"127.0.0.1", "::1", "testclient"}
 BrowserEventDispatcher = Callable[
@@ -138,21 +144,121 @@ def _normalized_page_url(url: str) -> tuple[str, str, str, str]:
     )
 
 
-async def _read_bounded_screenshot(upload: UploadFile) -> bytes:
-    if upload.content_type not in ALLOWED_SCREENSHOT_TYPES:
-        raise HTTPException(status_code=415, detail="不支持的截图格式")
+@dataclass(frozen=True)
+class ExtractionRequestParts:
+    task_id: int
+    tab_session_id: str
+    page_identity: str
+    evidence_json: str
+    screenshot: bytes | None
+    screenshot_content_type: str | None
+
+
+async def _read_bounded_request_body(request: Request) -> bytes:
     chunks: list[bytes] = []
     total = 0
-    while True:
-        chunk = await upload.read(64 * 1024)
-        if not chunk:
-            break
+    async for chunk in request.stream():
         total += len(chunk)
-        if total > MAX_SCREENSHOT_BYTES:
-            raise HTTPException(status_code=413, detail="截图超过 1.5 MB")
+        if total > MAX_EXTRACTION_REQUEST_BYTES:
+            raise HTTPException(status_code=413, detail="岗位提取请求过长")
         chunks.append(chunk)
-    await upload.close()
     return b"".join(chunks)
+
+
+def _decode_form_text(name: str, payload: bytes) -> str:
+    limit = MAX_EVIDENCE_JSON_BYTES if name == "evidence_json" else 1_000
+    if len(payload) > limit:
+        raise HTTPException(status_code=413, detail="页面证据过长")
+    try:
+        return payload.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="岗位提取表单编码无效") from exc
+
+
+async def _parse_extraction_request(request: Request) -> ExtractionRequestParts:
+    body = await _read_bounded_request_body(request)
+    content_type = request.headers.get("content-type", "")
+    fields: dict[str, str] = {}
+    screenshot: bytes | None = None
+    screenshot_type: str | None = None
+    allowed_names = {
+        "task_id",
+        "tab_session_id",
+        "page_identity",
+        "evidence_json",
+        "screenshot",
+    }
+
+    if content_type.startswith("application/x-www-form-urlencoded"):
+        try:
+            pairs = parse_qsl(
+                body.decode("utf-8"),
+                keep_blank_values=True,
+                strict_parsing=True,
+            )
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail="岗位提取表单无效") from exc
+        for name, value in pairs:
+            if name not in allowed_names or name in fields:
+                raise HTTPException(status_code=422, detail="岗位提取表单字段无效")
+            fields[name] = value
+    elif content_type.startswith("multipart/form-data"):
+        try:
+            header = (
+                f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n"
+            ).encode("ascii")
+        except UnicodeEncodeError as exc:
+            raise HTTPException(status_code=422, detail="岗位提取表单边界无效") from exc
+        message = BytesParser(policy=policy.default).parsebytes(header + body)
+        if not message.is_multipart():
+            raise HTTPException(status_code=422, detail="岗位提取表单无效")
+        for part in message.iter_parts():
+            if part.get_content_disposition() != "form-data":
+                raise HTTPException(status_code=422, detail="岗位提取表单无效")
+            name = part.get_param("name", header="content-disposition")
+            if not isinstance(name, str) or name not in allowed_names:
+                raise HTTPException(status_code=422, detail="岗位提取表单字段无效")
+            payload = part.get_payload(decode=True) or b""
+            if name == "screenshot":
+                if screenshot is not None:
+                    raise HTTPException(status_code=422, detail="页面截图字段重复")
+                screenshot_type = part.get_content_type()
+                if screenshot_type not in ALLOWED_SCREENSHOT_TYPES:
+                    raise HTTPException(status_code=415, detail="不支持的截图格式")
+                if len(payload) > MAX_SCREENSHOT_BYTES:
+                    raise HTTPException(status_code=413, detail="截图超过 1.5 MB")
+                screenshot = payload
+            else:
+                if name in fields:
+                    raise HTTPException(status_code=422, detail="岗位提取表单字段重复")
+                fields[name] = _decode_form_text(name, payload)
+    else:
+        raise HTTPException(status_code=415, detail="岗位提取请求格式无效")
+
+    required = {"task_id", "tab_session_id", "page_identity", "evidence_json"}
+    if fields.keys() < required:
+        raise HTTPException(status_code=422, detail="岗位提取表单缺少字段")
+    try:
+        task_id = int(fields["task_id"])
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="自动化任务编号无效") from exc
+    if task_id <= 0:
+        raise HTTPException(status_code=422, detail="自动化任务编号无效")
+    tab_session_id = fields["tab_session_id"]
+    page_identity = fields["page_identity"]
+    if not 1 <= len(tab_session_id) <= 100 or not 1 <= len(page_identity) <= 100:
+        raise HTTPException(status_code=422, detail="岗位提取会话字段无效")
+    evidence_json = fields["evidence_json"]
+    if not evidence_json or len(evidence_json.encode("utf-8")) > MAX_EVIDENCE_JSON_BYTES:
+        raise HTTPException(status_code=413, detail="页面证据过长")
+    return ExtractionRequestParts(
+        task_id=task_id,
+        tab_session_id=tab_session_id,
+        page_identity=page_identity,
+        evidence_json=evidence_json,
+        screenshot=screenshot,
+        screenshot_content_type=screenshot_type,
+    )
 
 
 @router.post(
@@ -161,11 +267,7 @@ async def _read_bounded_screenshot(upload: UploadFile) -> bytes:
     dependencies=[Depends(require_loopback_request)],
 )
 async def extract_authorized_job_page(
-    task_id: Annotated[int, Form(gt=0)],
-    tab_session_id: Annotated[str, Form(min_length=1, max_length=100)],
-    page_identity: Annotated[str, Form(min_length=1, max_length=100)],
-    evidence_json: Annotated[str, Form(min_length=1)],
-    screenshot: Annotated[UploadFile | None, File()] = None,
+    request: Request,
     authorization: Annotated[str | None, Header()] = None,
     session: AsyncSession = Depends(get_db),
     manager: BrowserSessionManager = Depends(get_browser_session_manager),
@@ -173,38 +275,84 @@ async def extract_authorized_job_page(
         get_universal_job_client_factory
     ),
 ) -> UniversalExtractionResponse:
-    del task_id
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="浏览器会话令牌无效")
     token = authorization.removeprefix("Bearer ").strip()
     if not token or not await manager.validate_active_token(token):
         raise HTTPException(status_code=401, detail="浏览器会话令牌无效")
+    parts = await _parse_extraction_request(request)
     authorized_tab = await manager.get_authorized_tab()
     if (
         authorized_tab is None
         or authorized_tab.collector_key != "universal"
-        or authorized_tab.tab_session_id != tab_session_id
+        or authorized_tab.tab_session_id != parts.tab_session_id
     ):
         raise HTTPException(status_code=409, detail="当前授权标签页已变化")
-    if len(evidence_json.encode("utf-8")) > MAX_EVIDENCE_JSON_BYTES:
-        raise HTTPException(status_code=413, detail="页面证据过长")
     try:
-        evidence = UniversalPageEvidence.model_validate_json(evidence_json)
+        evidence = UniversalPageEvidence.model_validate_json(parts.evidence_json)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail="页面证据格式无效") from exc
     if _normalized_page_url(evidence.source_url) != _normalized_page_url(
         authorized_tab.url
     ):
         raise HTTPException(status_code=409, detail="页面地址与授权标签页不一致")
-    if page_identity != universal_page_identity(evidence):
+    if parts.page_identity != universal_page_identity(evidence):
         raise HTTPException(status_code=409, detail="页面身份已变化")
 
-    screenshot_bytes = None
-    if screenshot is not None:
+    task = await get_automation_task_by_id(session, parts.task_id)
+    task_draft = dict(task.draft_payload_json or {}) if task is not None else {}
+    if (
+        task is None
+        or task.mode != "semi_auto"
+        or task.status != "running"
+        or task.current_step != "collect_job_page"
+        or (task.collector_key or task.adapter_key) != "universal"
+        or task_draft.get("tab_session_id") != parts.tab_session_id
+        or _normalized_page_url(task.target_url or "")
+        != _normalized_page_url(evidence.source_url)
+    ):
+        raise HTTPException(status_code=409, detail="自动化任务未等待当前岗位提取")
+
+    request_key = hashlib.sha256(
+        f"{parts.tab_session_id}\0{parts.page_identity}".encode("utf-8")
+    ).hexdigest()
+    cached = task_draft.get("extraction_request")
+    if isinstance(cached, dict) and cached.get("key") == request_key:
+        if cached.get("status") == "complete":
+            try:
+                return UniversalExtractionResponse.model_validate(
+                    cached["response"]
+                )
+            except (KeyError, ValidationError):
+                raise HTTPException(status_code=409, detail="岗位提取缓存无效")
+        raise HTTPException(status_code=409, detail="岗位提取正在进行")
+    if cached:
+        raise HTTPException(status_code=409, detail="岗位页面身份已变化")
+
+    if parts.screenshot is not None:
         model_config = await get_default_model_config(session)
         if model_config is None or not is_screenshot_upload_allowed(model_config):
             raise HTTPException(status_code=403, detail="当前模型接口未获截图上传授权")
-        screenshot_bytes = await _read_bounded_screenshot(screenshot)
+
+    await manager.bind_task_page_identity(
+        task.id,
+        parts.tab_session_id,
+        parts.page_identity,
+    )
+    task_draft["extraction_request"] = {
+        "key": request_key,
+        "status": "processing",
+    }
+    task.draft_payload_json = task_draft
+    await session.commit()
+
+    async def clear_reservation() -> None:
+        current = dict(task.draft_payload_json or {})
+        reservation = current.get("extraction_request")
+        if isinstance(reservation, dict) and reservation.get("key") == request_key:
+            current.pop("extraction_request", None)
+            task.draft_payload_json = current
+            await session.commit()
 
     deterministic = extract_deterministic_job(evidence)
     trace: dict[str, bool] = {}
@@ -215,18 +363,21 @@ async def extract_authorized_job_page(
             model_client = await client_factory(session)
             extraction = await extract_universal_job(
                 evidence,
-                screenshot_bytes,
+                parts.screenshot,
                 model_client,
                 screenshot_mime_type=(
-                    screenshot.content_type if screenshot is not None else "image/jpeg"
+                    parts.screenshot_content_type or "image/jpeg"
                 ),
                 trace=trace,
             )
     except BrowserAutomationError as exc:
+        await clear_reservation()
         raise HTTPException(status_code=409, detail="模型配置不可用") from exc
     except UniversalJobExtractionError as exc:
+        await clear_reservation()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LLMClientError as exc:
+        await clear_reservation()
         raise HTTPException(status_code=502, detail="模型岗位抽取失败") from exc
 
     requires_confirmation = [
@@ -234,7 +385,7 @@ async def extract_authorized_job_page(
         for name, field in extraction.field_evidence.items()
         if field.confidence in {"inferred", "missing"}
     ]
-    return UniversalExtractionResponse(
+    response = UniversalExtractionResponse(
         extraction=extraction,
         source_url=evidence.source_url,
         captured_at=evidence.captured_at,
@@ -256,6 +407,47 @@ async def extract_authorized_job_page(
         used_text_fallback=trace.get("used_text_fallback", False),
         requires_confirmation=requires_confirmation,
     )
+    task_draft = dict(task.draft_payload_json or {})
+    task_draft["extraction_request"] = {
+        "key": request_key,
+        "status": "complete",
+        "response": response.model_dump(mode="json"),
+    }
+    task.draft_payload_json = task_draft
+    await session.commit()
+    return response
+
+
+@router.post(
+    "/job-page-identity-changed",
+    dependencies=[Depends(require_loopback_request)],
+)
+async def invalidate_authorized_job_page(
+    change: PageIdentityChange,
+    authorization: Annotated[str | None, Header()] = None,
+    session: AsyncSession = Depends(get_db),
+    manager: BrowserSessionManager = Depends(get_browser_session_manager),
+) -> dict[str, str]:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="浏览器会话令牌无效")
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token or not await manager.validate_active_token(token):
+        raise HTTPException(status_code=401, detail="浏览器会话令牌无效")
+    tab = await manager.get_authorized_tab()
+    task = await get_automation_task_by_id(session, change.task_id)
+    if (
+        tab is None
+        or task is None
+        or tab.tab_session_id != change.tab_session_id
+        or tab.collector_key != "universal"
+    ):
+        raise HTTPException(status_code=409, detail="当前授权标签页已变化")
+    await manager.invalidate_task_page_identity(
+        change.task_id,
+        change.tab_session_id,
+        change.page_identity,
+    )
+    return {"status": "invalidated"}
 
 
 @router.post(

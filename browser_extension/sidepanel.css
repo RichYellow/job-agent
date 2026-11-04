@@ -33,5 +33,6 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .confirmation-grid [data-confidence-for] { color: #64748b; font-size: 10px; font-weight: 500; }
 .confirmation-grid .needs-confirmation { color: #bd2c2c; font-weight: 800; }
 .split-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.evidence-list { margin: 0 0 12px; overflow-wrap: anywhere; }
 .error { color: #bd2c2c; font-size: 12px; }
 [hidden] { display: none !important; }

@@ -52,6 +52,7 @@ class BrowserSessionManager:
         self._last_heartbeat_at: datetime | None = None
         self._recent_message_ids: deque[str] = deque(maxlen=1000)
         self._recent_message_id_set: set[str] = set()
+        self._task_page_identities: dict[int, tuple[str, str, bool]] = {}
 
     async def issue_pairing_code(self) -> PairingChallenge:
         async with self._lock:
@@ -138,6 +139,7 @@ class BrowserSessionManager:
             self._active_token = token
             self._authorized_tab = None
             self._last_heartbeat_at = None
+            self._task_page_identities.clear()
             if old_token and old_token != token:
                 self._session_tokens.pop(old_token, None)
 
@@ -157,6 +159,7 @@ class BrowserSessionManager:
             self._active_token = None
             self._authorized_tab = None
             self._last_heartbeat_at = None
+            self._task_page_identities.clear()
             return True
 
     async def register_message_id(self, message_id: str) -> bool:
@@ -177,6 +180,58 @@ class BrowserSessionManager:
     async def authorize_tab(self, tab: AuthorizedTabState) -> None:
         async with self._lock:
             self._authorized_tab = tab
+            self._task_page_identities.clear()
+
+    async def bind_task_page_identity(
+        self,
+        task_id: int,
+        tab_session_id: str,
+        page_identity: str,
+    ) -> None:
+        async with self._lock:
+            self._task_page_identities[task_id] = (
+                tab_session_id,
+                page_identity,
+                True,
+            )
+
+    async def ensure_task_page_identity(
+        self,
+        task_id: int,
+        tab_session_id: str,
+        page_identity: str,
+    ) -> None:
+        async with self._lock:
+            self._task_page_identities.setdefault(
+                task_id,
+                (tab_session_id, page_identity, True),
+            )
+
+    async def invalidate_task_page_identity(
+        self,
+        task_id: int,
+        tab_session_id: str,
+        page_identity: str,
+    ) -> None:
+        async with self._lock:
+            self._task_page_identities[task_id] = (
+                tab_session_id,
+                page_identity,
+                False,
+            )
+
+    async def task_page_identity_matches(
+        self,
+        task_id: int,
+        tab_session_id: str,
+        page_identity: str,
+    ) -> bool:
+        async with self._lock:
+            return self._task_page_identities.get(task_id) == (
+                tab_session_id,
+                page_identity,
+                True,
+            )
 
     async def send_command(
         self,

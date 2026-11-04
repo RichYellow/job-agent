@@ -11,7 +11,7 @@ from app.api.routes.browser_extension import (
     get_universal_job_client_factory,
 )
 from app.database.base import Base
-from app.database.models import ApplicationTaskEvent, ModelConfig
+from app.database.models import ApplicationTask, ApplicationTaskEvent, ModelConfig
 from app.database.session import get_db
 from app.main import app
 from app.schemas.browser_extension import AuthorizedTabState
@@ -117,6 +117,24 @@ async def extraction_context(tmp_path):
                 is_active=True,
                 screenshot_consent_origin="https://api.example.com",
                 screenshot_consent_version=1,
+            )
+        )
+        session.add(
+            ApplicationTask(
+                id=1,
+                mode="semi_auto",
+                resume_id=1,
+                status="running",
+                current_step="collect_job_page",
+                target_url=SOURCE_URL,
+                collector_key="universal",
+                adapter_key=None,
+                constraints_json={},
+                draft_payload_json={
+                    "tab_session_id": "tab-session-1",
+                    "collector_key": "universal",
+                    "target_url": SOURCE_URL,
+                },
             )
         )
         await session.commit()
@@ -327,3 +345,60 @@ async def test_consented_image_request_returns_only_normalized_extraction(
     assert payload["used_vision"] is True
     assert RAW_MARKER not in response.text
     assert fake_client.vision_calls == 1
+
+
+async def test_multipart_image_never_uses_starlette_spooled_tempfile(
+    extraction_context,
+    monkeypatch,
+):
+    client, _, _, token, _, _ = extraction_context
+
+    def forbidden_spooled_file(*_args, **_kwargs):
+        raise AssertionError("screenshots must stay in bounded request memory")
+
+    monkeypatch.setattr(
+        "starlette.formparsers.SpooledTemporaryFile",
+        forbidden_spooled_file,
+    )
+    response = await client.post(
+        "/api/browser-extension/job-extraction",
+        data=multipart_data(evidence_payload(complete=False)),
+        files={"screenshot": ("page.jpg", b"jpeg", "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+
+
+async def test_extraction_requires_running_bound_task_and_is_idempotent(
+    extraction_context,
+):
+    client, session_factory, _, token, fake_client, _ = extraction_context
+    request = {
+        "data": multipart_data(evidence_payload(complete=False)),
+        "files": {"screenshot": ("page.jpg", b"jpeg", "image/jpeg")},
+        "headers": {"Authorization": f"Bearer {token}"},
+    }
+
+    missing = await client.post(
+        "/api/browser-extension/job-extraction",
+        data={**request["data"], "task_id": "999"},
+        files=request["files"],
+        headers=request["headers"],
+    )
+    first = await client.post("/api/browser-extension/job-extraction", **request)
+    second = await client.post("/api/browser-extension/job-extraction", **request)
+
+    assert missing.status_code == 409
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json() == first.json()
+    assert fake_client.vision_calls == 1
+
+    async with session_factory() as session:
+        task = await session.get(ApplicationTask, 1)
+        task.status = "waiting_user"
+        task.current_step = "analysis_ready"
+        await session.commit()
+    wrong_state = await client.post("/api/browser-extension/job-extraction", **request)
+    assert wrong_state.status_code == 409

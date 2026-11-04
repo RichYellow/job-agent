@@ -96,6 +96,14 @@ class BrowserResumeOption(BrowserExtensionModel):
     is_default: bool
 
 
+class PageIdentityChange(BrowserExtensionModel):
+    task_id: int = Field(gt=0)
+    tab_session_id: str = Field(min_length=1, max_length=100)
+    previous_page_identity: str = Field(min_length=1, max_length=100)
+    page_identity: str = Field(min_length=1, max_length=100)
+    url: str = Field(min_length=1, max_length=1000)
+
+
 class ProtocolEnvelope(BrowserExtensionModel):
     protocol_version: Literal[1] = PROTOCOL_VERSION
     message_id: str = Field(min_length=1, max_length=100)

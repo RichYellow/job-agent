@@ -27,6 +27,7 @@ from app.services.browser_automation import (
     fill_message_for_task,
     generate_message_for_task,
     boss_page_identity,
+    retry_universal_collection_for_task,
     start_semi_auto_task,
 )
 from app.services.browser_session import BrowserSessionManager
@@ -206,15 +207,32 @@ async def automation_task_action_endpoint(
                 raise AutomationTaskTransitionError(
                     "只有等待用户处理的任务可以继续"
                 )
-            task = await transition_automation_task(
-                session=session,
-                task=task,
-                new_status="running",
-                current_step="resuming",
-                waiting_reason=None,
-                error_code=None,
-                message="用户已处理，任务继续",
-            )
+            if (
+                task.mode == "semi_auto"
+                and (task.collector_key or task.adapter_key) == "universal"
+                and task.current_step in {
+                    "analysis_error",
+                    "collection_error",
+                    "not_a_job_page",
+                    "page_changed",
+                    "vision_unavailable",
+                }
+            ):
+                task = await retry_universal_collection_for_task(
+                    session,
+                    task,
+                    browser_manager,
+                )
+            else:
+                task = await transition_automation_task(
+                    session=session,
+                    task=task,
+                    new_status="running",
+                    current_step="resuming",
+                    waiting_reason=None,
+                    error_code=None,
+                    message="用户已处理，任务继续",
+                )
         elif request.action == "skip":
             if task.status != "waiting_user":
                 raise AutomationTaskTransitionError(

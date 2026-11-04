@@ -382,6 +382,15 @@ def _user_field_evidence(value: object) -> JobFieldEvidence:
     )
 
 
+def _bounded_job_summary(extraction: UniversalJobExtraction) -> dict:
+    summary = extraction.model_dump(mode="json")
+    for evidence in summary.get("field_evidence", {}).values():
+        excerpt = evidence.get("excerpt")
+        if isinstance(excerpt, str):
+            evidence["excerpt"] = excerpt[:160]
+    return summary
+
+
 async def confirm_universal_job_for_task(
     session: AsyncSession,
     task: ApplicationTask,
@@ -414,6 +423,16 @@ async def confirm_universal_job_for_task(
         )
     ):
         raise BrowserAutomationError("浏览器标签页会话已过期")
+    page_identity = draft.get("page_identity")
+    if (
+        not isinstance(page_identity, str)
+        or not await manager.task_page_identity_matches(
+            task.id,
+            str(draft.get("tab_session_id") or ""),
+            page_identity,
+        )
+    ):
+        raise BrowserAutomationError("浏览器岗位页面已变化")
 
     required_fields = set(draft.get("requires_confirmation") or [])
     if not required_fields.issubset(confirmation.model_fields_set):
@@ -508,6 +527,11 @@ async def confirm_universal_job_for_task(
             task.target_url,
             latest_tab.url,
         )
+        or not await manager.task_page_identity_matches(
+            task.id,
+            str(draft.get("tab_session_id") or ""),
+            page_identity,
+        )
     ):
         raise BrowserAutomationError("浏览器标签页会话已过期")
     job = await upsert_job_from_snapshot(
@@ -544,6 +568,7 @@ async def confirm_universal_job_for_task(
         "collector_version": draft.get("collector_version") or "1.0.0",
         "extraction_mode": draft.get("extraction_mode") or "user_confirmed",
         "confirmed_fields": sorted(confirmation.model_fields_set),
+        "job_summary": _bounded_job_summary(confirmed),
         "analysis": analysis.model_dump(mode="json"),
     }
     if analysis_error:
@@ -735,6 +760,79 @@ async def start_semi_auto_task(
     return task
 
 
+async def retry_universal_collection_for_task(
+    session: AsyncSession,
+    task: ApplicationTask,
+    manager: BrowserSessionManager,
+) -> ApplicationTask:
+    recoverable_steps = {
+        "analysis_error",
+        "collection_error",
+        "not_a_job_page",
+        "page_changed",
+        "vision_unavailable",
+    }
+    if (
+        task.mode != "semi_auto"
+        or _collector_key(task) != "universal"
+        or task.status != "waiting_user"
+        or task.current_step not in recoverable_steps
+    ):
+        raise BrowserAutomationError("当前任务不能重新读取岗位页面")
+    status = await manager.get_status()
+    tab = status.authorized_tab
+    if (
+        not status.connected
+        or tab is None
+        or tab.collector_key != "universal"
+        or tab.adapter_key != task.adapter_key
+        or not _collector_target_matches(
+            "universal",
+            task.adapter_key,
+            task.target_url,
+            tab.url,
+        )
+    ):
+        raise BrowserAutomationError("请重新授权当前岗位页面")
+    task.draft_payload_json = {
+        "tab_session_id": tab.tab_session_id,
+        "collector_key": "universal",
+        "target_url": _universal_target(task.target_url),
+    }
+    task = await transition_automation_task(
+        session=session,
+        task=task,
+        new_status="running",
+        current_step="collect_job_page",
+        waiting_reason=None,
+        error_code=None,
+        message="正在重新读取当前岗位页面",
+    )
+    try:
+        await manager.send_command(
+            "collect_job_page",
+            task.id,
+            {
+                "target_url": task.target_url,
+                "collector_key": "universal",
+                "adapter_key": task.adapter_key,
+                "job_id": task.job_id,
+            },
+        )
+    except InvalidSessionToken as exc:
+        await transition_automation_task(
+            session=session,
+            task=task,
+            new_status="waiting_user",
+            current_step="browser_connection",
+            waiting_reason="browser_disconnected",
+            error_code=None,
+            message="浏览器连接中断，任务已暂停",
+        )
+        raise BrowserAutomationError("浏览器扩展未连接") from exc
+    return task
+
+
 async def handle_browser_event(
     session: AsyncSession,
     envelope: ProtocolEnvelope,
@@ -787,6 +885,26 @@ async def handle_browser_event(
             or not page_identity.startswith("universal:")
         ):
             raise BrowserAutomationError("岗位页面在分析前已变化")
+        await manager.ensure_task_page_identity(
+            task.id,
+            envelope.tab_session_id,
+            page_identity,
+        )
+        if not await manager.task_page_identity_matches(
+            task.id,
+            envelope.tab_session_id,
+            page_identity,
+        ):
+            await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="waiting_user",
+                current_step="page_changed",
+                waiting_reason="page_changed",
+                error_code="page_changed",
+                message="岗位页面在分析前已变化，需要重新分析",
+            )
+            return
         try:
             response = UniversalExtractionResponse.model_validate(
                 envelope.payload.get("extraction_response")
@@ -829,7 +947,7 @@ async def handle_browser_event(
                 "collector_version": response.collector_version,
                 "extraction_mode": response.extraction_mode,
                 "requires_confirmation": confirmation_fields,
-                "proposed_job": response.extraction.model_dump(mode="json"),
+                "proposed_job": _bounded_job_summary(response.extraction),
             }
             await transition_automation_task(
                 session=session,
@@ -900,7 +1018,7 @@ async def handle_browser_event(
             )
         latest_status = await manager.get_status()
         latest_tab = latest_status.authorized_tab
-        if (
+        page_stale = (
             not latest_status.connected
             or latest_tab is None
             or latest_tab.tab_session_id != envelope.tab_session_id
@@ -912,8 +1030,23 @@ async def handle_browser_event(
                 task.target_url,
                 latest_tab.url,
             )
-        ):
-            raise BrowserAutomationError("岗位页面在分析期间已变化")
+            or not await manager.task_page_identity_matches(
+                task.id,
+                envelope.tab_session_id,
+                page_identity,
+            )
+        )
+        if page_stale:
+            await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="waiting_user",
+                current_step="page_changed",
+                waiting_reason="page_changed",
+                error_code="page_changed",
+                message="岗位页面在分析期间已变化，需要重新分析",
+            )
+            return
         job = await upsert_job_from_snapshot(
             session,
             snapshot,
@@ -950,6 +1083,7 @@ async def handle_browser_event(
             "collection_message_id": envelope.message_id,
             "collector_version": response.collector_version,
             "extraction_mode": response.extraction_mode,
+            "job_summary": _bounded_job_summary(response.extraction),
             "analysis": analysis.model_dump(mode="json"),
         }
         if analysis_error:
@@ -1192,7 +1326,50 @@ async def handle_browser_event(
                 else "未找到可用消息输入框，等待用户处理"
             ),
         )
+    elif envelope.message_type == "task_error":
+        code = envelope.payload.get("code")
+        allowed_codes = {
+            "content_script_error",
+            "collection_error",
+            "extraction_failed",
+            "model_unavailable",
+            "not_a_job_page",
+            "page_changed",
+            "screenshot_consent_required",
+            "vision_unavailable",
+        }
+        if code not in allowed_codes:
+            code = "collection_error"
+        if code == "page_changed":
+            current_step = "page_changed"
+        elif code in {
+            "model_unavailable",
+            "screenshot_consent_required",
+            "vision_unavailable",
+        }:
+            current_step = "vision_unavailable"
+        elif code in {"extraction_failed", "not_a_job_page"}:
+            current_step = "not_a_job_page"
+        else:
+            current_step = "collection_error"
+        if task.status == "running":
+            await transition_automation_task(
+                session=session,
+                task=task,
+                new_status="waiting_user",
+                current_step=current_step,
+                waiting_reason=current_step,
+                error_code=code,
+                message="岗位页面读取失败，等待用户重试",
+            )
     elif envelope.message_type == "page_changed":
+        next_identity = envelope.payload.get("page_identity")
+        if isinstance(next_identity, str):
+            await manager.invalidate_task_page_identity(
+                task.id,
+                envelope.tab_session_id,
+                next_identity,
+            )
         if task.status == "running":
             await transition_automation_task(
                 session=session,

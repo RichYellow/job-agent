@@ -50,7 +50,9 @@
             evidence,
         });
         if (!response?.ok) {
-            throw new Error(response?.error || "岗位页面提取失败");
+            const error = new Error(response?.error || "岗位页面提取失败");
+            error.code = response?.error_code || "extraction_failed";
+            throw error;
         }
     }
 
@@ -105,6 +107,50 @@
         stopPageObserver = () => observer.disconnect();
     }
 
+    function trackUniversalPage(taskId, tabSessionId, collector, initialIdentity) {
+        if (stopPageObserver) {
+            stopPageObserver();
+        }
+        activePageIdentity = initialIdentity;
+        let reported = false;
+        let timer = null;
+        const verify = () => {
+            timer = null;
+            if (reported) {
+                return;
+            }
+            const evidence = collector.collect(document, window.location.href);
+            const nextIdentity = collector.pageIdentity(evidence);
+            if (nextIdentity !== activePageIdentity) {
+                reported = true;
+                chrome.runtime.sendMessage({
+                    type: "job_page_identity_changed",
+                    taskId,
+                    tabSessionId,
+                    previousPageIdentity: activePageIdentity,
+                    pageIdentity: nextIdentity,
+                    url: window.location.href,
+                }).catch(() => undefined);
+            }
+        };
+        const observer = new MutationObserver(() => {
+            if (!reported && timer === null) {
+                timer = setTimeout(verify, 150);
+            }
+        });
+        observer.observe(document.documentElement, {
+            attributes: true,
+            childList: true,
+            subtree: true,
+        });
+        stopPageObserver = () => {
+            observer.disconnect();
+            if (timer !== null) {
+                clearTimeout(timer);
+            }
+        };
+    }
+
     async function handleCommand(envelope) {
         if (envelope.message_type === "collect_job_page") {
             const collector = selectedCollector();
@@ -117,6 +163,13 @@
             const evidence = collector.collect(
                 document,
                 window.location.href,
+            );
+            const pageIdentity = collector.pageIdentity(evidence);
+            trackUniversalPage(
+                envelope.task_id,
+                envelope.tab_session_id,
+                collector,
+                pageIdentity,
             );
             await requestJobExtraction(envelope, collector, evidence);
             return;
@@ -269,7 +322,7 @@
             .then(() => sendResponse({ok: true}))
             .catch((error) => {
                 emit("task_error", message.envelope.task_id, {
-                    code: "content_script_error",
+                    code: error.code || "content_script_error",
                 }).catch(() => undefined);
                 sendResponse({ok: false, error: error.message});
             });

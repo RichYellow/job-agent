@@ -152,16 +152,28 @@
 
     function readVisibleText(document) {
         const parts = [];
+        const seen = new Set();
         let totalLength = 0;
         let truncated = false;
         for (const element of document.querySelectorAll("body *")) {
             if (!isVisible(element)) {
                 continue;
             }
-            const text = cleanText(element.innerText || element.textContent);
-            if (!text) {
+            let directText = "";
+            if (element.childNodes && typeof element.childNodes[Symbol.iterator] === "function") {
+                directText = [...element.childNodes]
+                    .filter((node) => node?.nodeType === 3)
+                    .map((node) => node.nodeValue || "")
+                    .join(" ");
+            }
+            if (!directText && (!element.children || element.children.length === 0)) {
+                directText = element.innerText || "";
+            }
+            const text = cleanText(directText);
+            if (!text || seen.has(text)) {
                 continue;
             }
+            seen.add(text);
             const separatorLength = parts.length ? 1 : 0;
             const remaining = MAX_VISIBLE_TEXT - totalLength - separatorLength;
             if (remaining <= 0) {
@@ -233,6 +245,41 @@
         return (hash >>> 0).toString(16).padStart(8, "0");
     }
 
+    const DYNAMIC_HEADING_MARKERS = [
+        "广告", "推广", "倒计时", "在线", "推荐职位", "热门职位",
+    ];
+    const GENERIC_JOB_HEADINGS = new Set([
+        "岗位详情", "招聘职位", "招聘信息", "职位描述", "职位详情",
+    ]);
+
+    function stableIdentityHeadings(headings) {
+        const stable = [];
+        for (const heading of headings || []) {
+            const cleaned = cleanText(heading, MAX_HEADING_LENGTH);
+            const folded = cleaned.toLowerCase();
+            if (
+                !cleaned ||
+                DYNAMIC_HEADING_MARKERS.some((marker) => folded.includes(marker))
+            ) {
+                continue;
+            }
+            stable.push(cleaned);
+            if (stable.length === 2) {
+                break;
+            }
+        }
+        return stable;
+    }
+
+    function stableIdentityText(value) {
+        return cleanText(
+            cleanText(value, 1200)
+                .replace(/(?:刚刚活跃|今日活跃|本周活跃|在线|广告倒计时\s*\d+\s*秒)/g, " ")
+                .replace(/\d+/g, "#"),
+            1200,
+        );
+    }
+
     function pageIdentity(evidence) {
         const postingCore = (evidence?.job_postings || []).map((posting) => ({
             title: cleanText(posting.title, 500),
@@ -244,10 +291,17 @@
                 500,
             ),
         }));
+        const stableHeadings = stableIdentityHeadings(evidence?.headings);
+        const hasSpecificHeading = stableHeadings.some(
+            (heading) => !GENERIC_JOB_HEADINGS.has(heading),
+        );
         const identityInput = JSON.stringify({
             url: evidence?.source_url || "",
             page_title: cleanText(evidence?.page_title, 500),
-            headings: (evidence?.headings || []).slice(0, 4),
+            headings: stableHeadings,
+            visible_core: postingCore.length || hasSpecificHeading
+                ? ""
+                : stableIdentityText(evidence?.visible_text),
             postings: postingCore,
         });
         return `universal:${hashIdentity(identityInput)}`;
