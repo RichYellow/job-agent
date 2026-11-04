@@ -69,6 +69,7 @@ async def create_automation_task(
     adapter_key: str | None,
     constraints_json: dict,
     max_submissions: int | None,
+    collector_key: str | None = None,
 ) -> ApplicationTask:
     existing = await get_active_task_for_target(
         session,
@@ -79,12 +80,14 @@ async def create_automation_task(
     if existing is not None:
         raise ActiveAutomationTaskError
 
+    effective_collector_key = collector_key or adapter_key
     task = ApplicationTask(
         mode=mode,
         resume_id=resume_id,
         job_id=job_id,
-        status=("ready" if target_url or adapter_key else "draft"),
+        status=("ready" if target_url or effective_collector_key else "draft"),
         target_url=target_url,
+        collector_key=effective_collector_key,
         adapter_key=adapter_key,
         constraints_json=constraints_json,
         max_submissions=max_submissions,

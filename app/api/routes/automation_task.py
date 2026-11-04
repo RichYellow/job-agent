@@ -78,6 +78,7 @@ async def create_automation_task_endpoint(
             resume_id=request.resume_id,
             job_id=request.job_id,
             target_url=target_url,
+            collector_key=request.collector_key,
             adapter_key=request.adapter_key,
             constraints_json=request.constraints.model_dump(
                 exclude_defaults=True

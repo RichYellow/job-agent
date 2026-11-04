@@ -65,8 +65,17 @@ class AuthorizedTabState(BrowserExtensionModel):
     tab_id: int
     url: str
     title: str
-    adapter_key: str
+    collector_key: str | None = None
+    adapter_key: str | None = None
     authorized_at: datetime
+
+    @model_validator(mode="after")
+    def derive_legacy_collector(self):
+        if self.collector_key is None and self.adapter_key:
+            self.collector_key = self.adapter_key
+        if self.collector_key is None:
+            raise ValueError("授权标签页缺少采集器标识")
+        return self
 
 
 class BrowserConnectionStatus(BrowserExtensionModel):

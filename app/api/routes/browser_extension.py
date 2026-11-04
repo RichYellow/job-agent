@@ -201,7 +201,10 @@ async def browser_extension_websocket(
                             tab_id=envelope.payload["tab_id"],
                             url=envelope.payload["url"],
                             title=envelope.payload["title"],
-                            adapter_key=envelope.payload["adapter_key"],
+                            collector_key=envelope.payload.get(
+                                "collector_key"
+                            ),
+                            adapter_key=envelope.payload.get("adapter_key"),
                             authorized_at=envelope.timestamp,
                         )
                     except (KeyError, ValidationError):

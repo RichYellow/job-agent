@@ -141,6 +141,7 @@ async def test_create_and_get_automation_task(
     assert payload["job_id"] == 1
     assert payload["status"] == "ready"
     assert payload["target_url"] == "https://example.com/apply"
+    assert payload["collector_key"] == "example"
     assert payload["adapter_key"] == "example"
     assert payload["constraints"] == {}
 
@@ -149,6 +150,46 @@ async def test_create_and_get_automation_task(
     )
     assert get_response.status_code == 200
     assert get_response.json() == payload
+
+
+async def test_create_universal_collection_task_without_operation_adapter(
+    automation_task_client,
+):
+    client, _, _ = automation_task_client
+
+    response = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "target_url": "https://careers.example.com/jobs/123",
+            "collector_key": "universal",
+            "adapter_key": None,
+        },
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["job_id"] is None
+    assert payload["collector_key"] == "universal"
+    assert payload["adapter_key"] is None
+
+
+async def test_rejects_page_reading_task_without_collector(
+    automation_task_client,
+):
+    client, _, _ = automation_task_client
+
+    response = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "target_url": "https://careers.example.com/jobs/123",
+        },
+    )
+
+    assert response.status_code == 422
 
 
 async def test_rejects_duplicate_active_task(

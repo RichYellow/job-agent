@@ -11,7 +11,7 @@ from app.api.routes.browser_extension import (
     get_browser_session_manager,
 )
 from app.main import app
-from app.schemas.browser_extension import ProtocolEnvelope
+from app.schemas.browser_extension import AuthorizedTabState, ProtocolEnvelope
 from app.services.browser_session import BrowserSessionManager
 
 
@@ -45,6 +45,35 @@ def create_token(client: TestClient) -> str:
     )
     assert paired.status_code == 200
     return paired.json()["token"]
+
+
+def test_authorized_tab_separates_collector_and_operation_adapter():
+    state = AuthorizedTabState(
+        tab_session_id="universal-tab",
+        tab_id=9,
+        url="https://careers.example.com/jobs/123",
+        title="Python Engineer",
+        collector_key="universal",
+        adapter_key=None,
+        authorized_at=datetime.now(timezone.utc),
+    )
+
+    assert state.collector_key == "universal"
+    assert state.adapter_key is None
+
+
+def test_authorized_tab_derives_legacy_collector_from_adapter():
+    state = AuthorizedTabState(
+        tab_session_id="legacy-tab",
+        tab_id=7,
+        url="http://127.0.0.1:8000/ui/mock-application",
+        title="模拟申请",
+        adapter_key="mock",
+        authorized_at=datetime.now(timezone.utc),
+    )
+
+    assert state.collector_key == "mock"
+    assert state.adapter_key == "mock"
 
 
 @contextmanager
@@ -149,6 +178,7 @@ def test_connected_extension_updates_heartbeat_and_authorized_tab(
             "tab_id": 42,
             "url": "http://127.0.0.1:8000/ui/mock-application",
             "title": "模拟申请",
+            "collector_key": "mock",
             "adapter_key": "mock",
         }
 
