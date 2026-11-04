@@ -21,6 +21,12 @@ EvidenceType = Literal[
     "combined",
     "user",
 ]
+ExtractionMode = Literal[
+    "deterministic",
+    "vision",
+    "text_fallback",
+    "text_model",
+]
 
 
 def clean_evidence_text(value: str) -> str:
@@ -206,6 +212,24 @@ class UniversalJobExtraction(UniversalJobModel):
 
 class UniversalExtractionResponse(UniversalJobModel):
     extraction: UniversalJobExtraction
+    source_url: str = Field(min_length=1, max_length=1000)
+    captured_at: datetime
+    collector_version: str = Field(min_length=1, max_length=50)
+    extraction_mode: ExtractionMode
     used_vision: bool = False
     used_text_fallback: bool = False
     requires_confirmation: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("source_url")
+    @classmethod
+    def validate_source_url(cls, value: str) -> str:
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("抽取结果来源必须是有效的 HTTPS 页面")
+        return value
+
+    @model_validator(mode="after")
+    def validate_response_capture(self):
+        if self.captured_at.tzinfo is None:
+            raise ValueError("captured_at 必须包含时区")
+        return self

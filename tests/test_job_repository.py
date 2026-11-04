@@ -135,3 +135,33 @@ async def test_upsert_keeps_only_allowlisted_raw_metadata(job_session):
     assert "cookie" not in serialized
     assert "token" not in serialized
     assert "html" not in serialized
+
+
+async def test_universal_upsert_keeps_bounded_provenance_and_source_domain(job_session):
+    job = await upsert_job_from_snapshot(
+        job_session,
+        snapshot(
+            adapter_key="universal",
+            external_id=None,
+            source_url="https://Careers.Example.com/jobs/123?utm_source=ad",
+            field_confidence={"title": "explicit"},
+            field_evidence={
+                "title": {
+                    "confidence": "explicit",
+                    "evidence_type": "vision",
+                    "excerpt": "AI Agent 开发工程师",
+                }
+            },
+        ),
+        extraction_mode="vision",
+    )
+
+    assert job.source_platform == "universal"
+    assert job.source_url == "https://careers.example.com/jobs/123"
+    assert job.raw_data["source_domain"] == "careers.example.com"
+    assert job.raw_data["extraction_mode"] == "vision"
+    assert job.raw_data["field_evidence"]["title"] == {
+        "confidence": "explicit",
+        "evidence_type": "vision",
+        "excerpt": "AI Agent 开发工程师",
+    }

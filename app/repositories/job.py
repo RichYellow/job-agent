@@ -42,6 +42,8 @@ def normalize_source_url(source_url: str) -> str:
 async def upsert_job_from_snapshot(
     session: AsyncSession,
     snapshot: BrowserJobSnapshot,
+    *,
+    extraction_mode: str | None = None,
 ) -> Job:
     normalized_url = normalize_source_url(snapshot.source_url)
     if snapshot.external_id:
@@ -79,6 +81,25 @@ async def upsert_job_from_snapshot(
         "field_confidence": snapshot.field_confidence,
         "captured_at": snapshot.captured_at.isoformat(),
     }
+    if snapshot.adapter_key == "universal":
+        job.raw_data.update(
+            {
+                "source_domain": (urlsplit(normalized_url).hostname or "").casefold(),
+                "extraction_mode": extraction_mode or "unknown",
+                "field_evidence": {
+                    name: {
+                        "confidence": evidence.confidence,
+                        "evidence_type": evidence.evidence_type,
+                        "excerpt": (
+                            evidence.excerpt[:200]
+                            if evidence.excerpt is not None
+                            else None
+                        ),
+                    }
+                    for name, evidence in snapshot.field_evidence.items()
+                },
+            }
+        )
     await session.commit()
     await session.refresh(job)
     return job

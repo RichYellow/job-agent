@@ -32,6 +32,7 @@ from app.services.browser_session import BrowserSessionManager
 
 MOCK_URL = "http://127.0.0.1:8000/ui/mock-application"
 BOSS_URL = "https://www.zhipin.com/job_detail/abc123.html"
+UNIVERSAL_URL = "https://careers.example.com/jobs/123"
 
 
 class FakeWebSocket:
@@ -51,7 +52,8 @@ async def connect_mock_tab(
     websocket: FakeWebSocket,
     *,
     url: str = MOCK_URL,
-    adapter_key: str = "mock",
+    adapter_key: str | None = "mock",
+    collector_key: str | None = None,
 ) -> None:
     challenge = await manager.issue_pairing_code()
     token = await manager.redeem_pairing_code(challenge.code)
@@ -62,6 +64,7 @@ async def connect_mock_tab(
             tab_id=42,
             url=url,
             title="模拟申请",
+            collector_key=collector_key,
             adapter_key=adapter_key,
             authorized_at=datetime(2026, 10, 29, tzinfo=timezone.utc),
         )
@@ -100,6 +103,36 @@ def boss_snapshot(**overrides) -> dict:
     }
     data.update(overrides)
     return data
+
+
+def universal_response(**overrides) -> dict:
+    extraction = {
+        "title": "Python 开发工程师",
+        "company": "示例科技",
+        "location": "杭州",
+        "description": "负责平台研发和系统设计",
+        "requirements": ["熟悉 Python"],
+        "field_evidence": {
+            "title": {"confidence": "explicit", "evidence_type": "vision", "excerpt": "Python 开发工程师"},
+            "company": {"confidence": "explicit", "evidence_type": "vision", "excerpt": "示例科技"},
+            "location": {"confidence": "explicit", "evidence_type": "vision", "excerpt": "杭州"},
+            "description": {"confidence": "explicit", "evidence_type": "vision", "excerpt": "负责平台研发和系统设计"},
+            "requirements": {"confidence": "explicit", "evidence_type": "vision", "excerpt": "熟悉 Python"},
+        },
+    }
+    extraction.update(overrides.pop("extraction", {}))
+    payload = {
+        "extraction": extraction,
+        "source_url": UNIVERSAL_URL,
+        "captured_at": "2026-11-04T00:00:00+00:00",
+        "collector_version": "1.0.0",
+        "extraction_mode": "vision",
+        "used_vision": True,
+        "used_text_fallback": False,
+        "requires_confirmation": [],
+    }
+    payload.update(overrides)
+    return payload
 
 
 @pytest.fixture
@@ -299,6 +332,237 @@ async def test_boss_start_requests_current_job_inspection(automation_context):
     assert task.current_step == "inspect_job"
     assert command["message_type"] == "inspect_job"
     assert command["payload"]["page_identity"] == "boss:abc123"
+
+
+async def test_universal_task_collects_then_analyzes_without_operation_adapter(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    websocket = FakeWebSocket()
+    await connect_mock_tab(
+        manager,
+        websocket,
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={"match_threshold": 70},
+            max_submissions=None,
+        )
+        task = await start_semi_auto_task(session, task, manager)
+        assert task.current_step == "collect_job_page"
+        assert websocket.sent[-1]["message_type"] == "collect_job_page"
+
+        event = ProtocolEnvelope(
+            message_id="universal-collected-1",
+            message_type="job_page_collected",
+            task_id=task.id,
+            tab_session_id="tab-session-1",
+            timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc),
+            payload={
+                "page_identity": "universal:1234abcd",
+                "extraction_response": universal_response(),
+            },
+        )
+        client = QueueClient(
+            '{"score":80,"recommendation":"match","summary":"匹配",'
+            '"strengths":["Python"],"gaps":[],"suggestions":[]}',
+            "您好，我有 Python 项目经验，希望进一步交流。",
+        )
+        await handle_browser_event(session, event, manager, model_client=client)
+        await session.refresh(task)
+        job = await get_job_by_id(session, task.job_id)
+
+        assert job.source_platform == "universal"
+        assert job.raw_data["source_domain"] == "careers.example.com"
+        assert task.status == "waiting_user"
+        assert task.current_step == "analysis_ready"
+        assert task.draft_payload_json["page_identity"] == "universal:1234abcd"
+        with pytest.raises(BrowserAutomationError, match="操作适配器"):
+            await fill_message_for_task(
+                session,
+                task,
+                manager,
+                task.draft_payload_json["analysis"]["message_draft"],
+            )
+
+        await handle_browser_event(session, event, manager, model_client=QueueClient())
+        jobs_count = await session.scalar(select(func.count()).select_from(Job))
+        assert jobs_count == 2
+        changed_identity = event.model_copy(
+            update={
+                "message_id": "universal-collected-changed",
+                "payload": {
+                    **event.payload,
+                    "page_identity": "universal:changed",
+                },
+            }
+        )
+        with pytest.raises(BrowserAutomationError, match="身份"):
+            await handle_browser_event(
+                session,
+                changed_identity,
+                manager,
+                model_client=QueueClient(),
+            )
+
+
+@pytest.mark.parametrize("missing_hard_field", [False, True])
+async def test_universal_low_confidence_or_required_missing_field_needs_confirmation(
+    automation_context,
+    missing_hard_field,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+    response = universal_response()
+    constraints = {}
+    if missing_hard_field:
+        response["extraction"]["field_evidence"]["education_level"] = {
+            "confidence": "missing",
+            "evidence_type": "visible_text",
+            "excerpt": None,
+        }
+        response["requires_confirmation"] = ["education_level"]
+        constraints = {"education_levels": ["本科"]}
+    else:
+        response["extraction"]["field_evidence"]["title"] = {
+            "confidence": "inferred",
+            "evidence_type": "vision",
+            "excerpt": "Python 开发工程师",
+        }
+        response["requires_confirmation"] = ["title"]
+
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json=constraints,
+            max_submissions=None,
+        )
+        await start_semi_auto_task(session, task, manager)
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="needs-confirmation",
+                message_type="job_page_collected",
+                task_id=task.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc),
+                payload={
+                    "page_identity": "universal:needs-confirmation",
+                    "extraction_response": response,
+                },
+            ),
+            manager,
+            model_client=QueueClient(),
+        )
+        await session.refresh(task)
+
+    assert task.job_id is None
+    assert task.current_step == "needs_job_confirmation"
+    assert task.draft_payload_json["proposed_job"]["title"] == "Python 开发工程师"
+
+
+async def test_universal_collection_rejects_stale_session_and_invalid_payload(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+    async with session_factory() as session:
+        task = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={},
+            max_submissions=None,
+        )
+        await start_semi_auto_task(session, task, manager)
+        before_jobs = await session.scalar(select(func.count()).select_from(Job))
+        before_apps = await session.scalar(select(func.count()).select_from(JobApplication))
+
+        for message_id, tab_session, payload in [
+            ("stale-session", "old-session", {"page_identity": "universal:one", "extraction_response": universal_response()}),
+            ("bad-extraction", "tab-session-1", {"page_identity": "universal:two", "extraction_response": {"raw": "invalid"}}),
+        ]:
+            with pytest.raises(BrowserAutomationError):
+                await handle_browser_event(
+                    session,
+                    ProtocolEnvelope(
+                        message_id=message_id,
+                        message_type="job_page_collected",
+                        task_id=task.id,
+                        tab_session_id=tab_session,
+                        timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc),
+                        payload=payload,
+                    ),
+                    manager,
+                    model_client=QueueClient(),
+                )
+        assert await session.scalar(select(func.count()).select_from(Job)) == before_jobs
+        assert await session.scalar(select(func.count()).select_from(JobApplication)) == before_apps
+
+        await manager.authorize_tab(
+            AuthorizedTabState(
+                tab_session_id="tab-session-1",
+                tab_id=42,
+                url="https://careers.example.com/jobs/changed",
+                title="另一个岗位",
+                collector_key="universal",
+                adapter_key=None,
+                authorized_at=datetime.now(timezone.utc),
+            )
+        )
+        with pytest.raises(BrowserAutomationError, match="地址"):
+            await handle_browser_event(
+                session,
+                ProtocolEnvelope(
+                    message_id="changed-url",
+                    message_type="job_page_collected",
+                    task_id=task.id,
+                    tab_session_id="tab-session-1",
+                    timestamp=datetime.now(timezone.utc),
+                    payload={
+                        "page_identity": "universal:changed-url",
+                        "extraction_response": universal_response(),
+                    },
+                ),
+                manager,
+                model_client=QueueClient(),
+            )
 
 
 async def test_boss_blocker_reason_pauses_for_user(automation_context):

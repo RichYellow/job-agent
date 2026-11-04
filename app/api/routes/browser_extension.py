@@ -236,6 +236,22 @@ async def extract_authorized_job_page(
     ]
     return UniversalExtractionResponse(
         extraction=extraction,
+        source_url=evidence.source_url,
+        captured_at=evidence.captured_at,
+        collector_version=evidence.collector_version,
+        extraction_mode=(
+            "deterministic"
+            if deterministic is not None
+            else (
+                "vision"
+                if trace.get("used_vision", False)
+                else (
+                    "text_fallback"
+                    if trace.get("used_text_fallback", False)
+                    else "text_model"
+                )
+            )
+        ),
         used_vision=trace.get("used_vision", False),
         used_text_fallback=trace.get("used_text_fallback", False),
         requires_confirmation=requires_confirmation,

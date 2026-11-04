@@ -96,6 +96,20 @@ def test_local_client_can_pair_extension(protocol_context):
     assert status.json()["connected"] is False
 
 
+def test_universal_collection_messages_are_valid_protocol_events():
+    timestamp = datetime.now(timezone.utc)
+    for message_type in ("collect_job_page", "job_page_collected"):
+        envelope = ProtocolEnvelope(
+            message_id=f"{message_type}-1",
+            message_type=message_type,
+            task_id=1,
+            tab_session_id="tab-session-1",
+            timestamp=timestamp,
+            payload={},
+        )
+        assert envelope.message_type == message_type
+
+
 def test_websocket_rejects_invalid_token(protocol_context):
     client, _ = protocol_context
 
