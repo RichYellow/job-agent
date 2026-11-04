@@ -213,7 +213,7 @@ async def extract_universal_job(
 
     prompt = _build_prompt(evidence)
     if screenshot:
-        if len(screenshot) > 1_500_000:
+        if len(screenshot) > 1_572_864:
             raise UniversalJobExtractionError("页面截图超过 1.5 MB")
         try:
             if trace is not None:

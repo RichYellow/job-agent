@@ -1,6 +1,7 @@
 importScripts(
     "shared/protocol.js",
     "shared/universal_collector.js",
+    "shared/viewport_capture.js",
     "adapters/mock.js",
     "adapters/boss.js",
 );
@@ -16,6 +17,7 @@ let heartbeatTimer = null;
 let reconnectAttempts = 0;
 let authorizedTabId = null;
 let tabSessionId = null;
+let authorizedCollectorKey = null;
 let authorizedAdapterKey = null;
 
 
@@ -27,6 +29,35 @@ function adapterForUrl(url) {
         return {key: "mock", adapter: JobPilotMockAdapter};
     }
     return null;
+}
+
+
+function selectionForUrl(url) {
+    if (JobPilotMockAdapter.supports(url)) {
+        return {collectorKey: "mock", adapterKey: "mock"};
+    }
+    if (JobPilotUniversalCollector.supports(url)) {
+        return {
+            collectorKey: "universal",
+            adapterKey: JobPilotBossAdapter.supports(url) ? "boss" : null,
+        };
+    }
+    return null;
+}
+
+
+function normalizedPageUrl(url) {
+    const parsed = new URL(url);
+    parsed.hash = "";
+    const tracking = new Set(["fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid"]);
+    for (const key of [...parsed.searchParams.keys()]) {
+        const normalized = key.toLowerCase();
+        if (normalized.startsWith("utm_") || tracking.has(normalized)) {
+            parsed.searchParams.delete(key);
+        }
+    }
+    parsed.searchParams.sort();
+    return parsed.href;
 }
 
 
@@ -70,7 +101,7 @@ async function handleServerCommand(envelope) {
     if (["ack", "pause_task"].includes(envelope.message_type)) {
         return;
     }
-    if (!["inspect_form", "fill_form", "inspect_job", "fill_message"].includes(envelope.message_type)) {
+    if (!["inspect_form", "fill_form", "inspect_job", "fill_message", "collect_job_page"].includes(envelope.message_type)) {
         return;
     }
     if (!authorizedTabId || envelope.tab_session_id !== tabSessionId) {
@@ -80,14 +111,24 @@ async function handleServerCommand(envelope) {
         return;
     }
     const tab = await chrome.tabs.get(authorizedTabId).catch(() => null);
-    const selected = tab ? adapterForUrl(tab.url) : null;
-    if (!selected || selected.key !== authorizedAdapterKey) {
+    const selection = tab ? selectionForUrl(tab.url) : null;
+    if (!selection || selection.collectorKey !== authorizedCollectorKey) {
         sendEnvelope("tab_unavailable", envelope.task_id, {
             reason: "tab_unavailable",
         });
         authorizedTabId = null;
         tabSessionId = null;
+        authorizedCollectorKey = null;
         authorizedAdapterKey = null;
+        return;
+    }
+    if (
+        envelope.message_type !== "collect_job_page" &&
+        selection.adapterKey !== authorizedAdapterKey
+    ) {
+        sendEnvelope("tab_unavailable", envelope.task_id, {
+            reason: "adapter_mismatch",
+        });
         return;
     }
     await chrome.tabs.sendMessage(authorizedTabId, {
@@ -150,15 +191,16 @@ async function authorizeCurrentTab() {
         throw new Error("请先完成配对");
     }
     const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
-    const selected = tab?.id ? adapterForUrl(tab.url) : null;
-    if (!tab?.id || !selected) {
-        throw new Error("当前页面不是已支持的具体岗位页或模拟申请页");
+    const selection = tab?.id ? selectionForUrl(tab.url) : null;
+    if (!tab?.id || !selection) {
+        throw new Error("当前页面不是 HTTPS 岗位页或模拟申请页");
     }
     await chrome.scripting.executeScript({
         target: {tabId: tab.id},
         files: [
             "shared/protocol.js",
             "shared/universal_collector.js",
+            "shared/viewport_capture.js",
             "adapters/mock.js",
             "adapters/boss.js",
             "content.js",
@@ -166,17 +208,90 @@ async function authorizeCurrentTab() {
     });
     authorizedTabId = tab.id;
     tabSessionId = crypto.randomUUID();
-    authorizedAdapterKey = selected.key;
+    authorizedCollectorKey = selection.collectorKey;
+    authorizedAdapterKey = selection.adapterKey;
     await chrome.sidePanel.setOptions({
         tabId: tab.id,
         path: "sidepanel.html",
-        enabled: selected.key === "boss",
+        enabled: selection.collectorKey === "universal",
     });
     sendEnvelope("tab_authorized", null, {
         tab_id: tab.id,
         url: tab.url,
         title: tab.title || "",
-        adapter_key: selected.key,
+        collector_key: selection.collectorKey,
+        adapter_key: selection.adapterKey,
+    });
+}
+
+
+async function uploadJobEvidence(message, sender) {
+    if (!JobPilotViewportCapture.matchesAuthorizedSender({
+        senderTabId: sender.tab?.id,
+        authorizedTabId,
+        eventTabSessionId: message.tabSessionId,
+        authorizedTabSessionId: tabSessionId,
+    })) {
+        throw new Error("岗位证据来自未授权标签页或过期会话");
+    }
+    const tab = await chrome.tabs.get(authorizedTabId);
+    const [activeTab] = await chrome.tabs.query({active: true, currentWindow: true});
+    if (
+        activeTab?.id !== authorizedTabId ||
+        normalizedPageUrl(tab.url) !== normalizedPageUrl(message.evidence.source_url)
+    ) {
+        throw new Error("授权标签页已变化");
+    }
+
+    let screenshotBlob = null;
+    const needsScreenshot = JobPilotUniversalCollector.requiresScreenshot(
+        message.evidence,
+    );
+    if (JobPilotViewportCapture.shouldCaptureEvidence({requiresScreenshot: needsScreenshot})) {
+        const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {format: "png"});
+        screenshotBlob = await JobPilotViewportCapture.prepareViewportCapture(dataUrl);
+    }
+
+    const body = new FormData();
+    body.set("task_id", String(message.taskId));
+    body.set("tab_session_id", tabSessionId);
+    body.set("page_identity", message.pageIdentity);
+    body.set("evidence_json", JSON.stringify(message.evidence));
+    if (screenshotBlob) {
+        body.set("screenshot", screenshotBlob, "job-page.jpg");
+    }
+    const response = await fetch(`${API_BASE}/api/browser-extension/job-extraction`, {
+        method: "POST",
+        headers: {Authorization: `Bearer ${sessionToken}`},
+        body,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(payload.detail || "岗位页面提取失败");
+    }
+
+    const currentTab = await chrome.tabs.get(authorizedTabId).catch(() => null);
+    const identity = currentTab
+        ? await chrome.tabs.sendMessage(authorizedTabId, {
+            type: "jobpilot_verify_identity",
+            pageIdentity: message.pageIdentity,
+        }).catch(() => null)
+        : null;
+    if (
+        !currentTab ||
+        normalizedPageUrl(currentTab.url) !== normalizedPageUrl(message.evidence.source_url) ||
+        !identity?.ok ||
+        !identity.matches
+    ) {
+        sendEnvelope("page_changed", message.taskId, {
+            page_identity: identity?.pageIdentity || null,
+            url: currentTab?.url || null,
+        });
+        return;
+    }
+    sendEnvelope("job_page_collected", message.taskId, {
+        page_identity: message.pageIdentity,
+        extraction_response: payload,
     });
 }
 
@@ -218,6 +333,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 ok: true,
                 connected: Boolean(socket && socket.readyState === WebSocket.OPEN),
                 authorizedTabId,
+                authorizedCollectorKey,
                 authorizedAdapterKey,
             };
         }
@@ -232,9 +348,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (message.type === "fetch_file") {
             return {ok: true, ...(await fetchLocalFile(message.url))};
         }
+        if (message.type === "extract_job_page") {
+            await uploadJobEvidence(message, sender);
+            return {ok: true};
+        }
         if (message.type === "open_side_panel") {
-            if (!authorizedTabId || authorizedAdapterKey !== "boss") {
-                throw new Error("请先授权 BOSS 具体岗位页");
+            if (!authorizedTabId || authorizedCollectorKey !== "universal") {
+                throw new Error("请先授权 HTTPS 岗位页");
             }
             await chrome.sidePanel.open({tabId: authorizedTabId});
             return {ok: true};
@@ -267,6 +387,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
         }
         authorizedTabId = null;
         tabSessionId = null;
+        authorizedCollectorKey = null;
         authorizedAdapterKey = null;
     }
 });

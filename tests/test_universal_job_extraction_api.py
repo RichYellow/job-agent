@@ -247,7 +247,7 @@ async def test_extraction_rejects_malformed_stale_or_mismatched_evidence(
     ("content_type", "content", "expected"),
     [
         ("image/gif", b"gif", 415),
-        ("image/png", b"x" * 1_500_001, 413),
+        ("image/png", b"x" * 1_572_865, 413),
     ],
     ids=["unsupported-mime", "over-size-limit"],
 )

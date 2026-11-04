@@ -67,7 +67,7 @@ router = APIRouter(
 
 MAX_EXTENSION_MESSAGE_BYTES = 64 * 1024
 MAX_EVIDENCE_JSON_BYTES = 500_000
-MAX_SCREENSHOT_BYTES = 1_500_000
+MAX_SCREENSHOT_BYTES = 1_572_864
 ALLOWED_SCREENSHOT_TYPES = {"image/png", "image/jpeg", "image/webp"}
 LOOPBACK_CLIENTS = {"127.0.0.1", "::1", "testclient"}
 BrowserEventDispatcher = Callable[

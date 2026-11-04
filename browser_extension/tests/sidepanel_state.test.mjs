@@ -18,6 +18,7 @@ test("deriveSidePanelState covers the assisted application lifecycle", () => {
         [{connection: {connected: false}, tab: null, task: null}, "disconnected"],
         [{connection, tab: null, task: null}, "unsupported_page"],
         [{connection, tab: {adapter_key: "mock"}, task: null}, "unsupported_page"],
+        [{connection, tab: {collector_key: "universal", adapter_key: null}, task: null}, "ready"],
         [{connection, tab, task: null}, "ready"],
         [{connection, tab, task: {status: "running", current_step: "inspect_job"}}, "reading"],
         [{connection, tab, task: {status: "running", current_step: "analyzing"}}, "analyzing"],

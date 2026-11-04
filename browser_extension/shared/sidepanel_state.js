@@ -11,7 +11,10 @@
         if (!connection?.connected) {
             return "disconnected";
         }
-        if (!tab || tab.adapter_key !== "boss") {
+        if (
+            !tab ||
+            (tab.collector_key !== "universal" && tab.adapter_key !== "boss")
+        ) {
             return "unsupported_page";
         }
         if (!task) {

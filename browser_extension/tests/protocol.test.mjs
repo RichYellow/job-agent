@@ -38,6 +38,8 @@ test("createEnvelope fixes protocol version and generates unique IDs", () => {
 test("createEnvelope rejects message types outside the protocol", () => {
     assert.equal(ALLOWED_MESSAGE_TYPES.has("inspect_form"), true);
     assert.equal(ALLOWED_MESSAGE_TYPES.has("submission_confirmed"), true);
+    assert.equal(ALLOWED_MESSAGE_TYPES.has("collect_job_page"), true);
+    assert.equal(ALLOWED_MESSAGE_TYPES.has("job_page_collected"), true);
     assert.throws(
         () => createEnvelope({messageType: "click_submit", payload: {}}),
         /不支持的消息类型/,
@@ -52,6 +54,8 @@ test("current-job messages require a tab session", () => {
         "fill_message",
         "message_filled",
         "page_changed",
+        "collect_job_page",
+        "job_page_collected",
     ]) {
         assert.equal(ALLOWED_MESSAGE_TYPES.has(messageType), true);
         assert.throws(

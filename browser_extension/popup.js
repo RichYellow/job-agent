@@ -36,7 +36,7 @@ async function refreshStatus() {
         if (connected) {
             const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
             currentTab.textContent = tab?.title || tab?.url || "未找到当前页面";
-            openSidepanelButton.hidden = response.authorizedAdapterKey !== "boss";
+            openSidepanelButton.hidden = response.authorizedCollectorKey !== "universal";
         }
     } catch (error) {
         showMessage(error.message, "error");

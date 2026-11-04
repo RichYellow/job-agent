@@ -41,6 +41,19 @@
         }
     }
 
+    async function requestJobExtraction(envelope, collector, evidence) {
+        const response = await chrome.runtime.sendMessage({
+            type: "extract_job_page",
+            taskId: envelope.task_id,
+            tabSessionId: envelope.tab_session_id,
+            pageIdentity: collector.pageIdentity(evidence),
+            evidence,
+        });
+        if (!response?.ok) {
+            throw new Error(response?.error || "岗位页面提取失败");
+        }
+    }
+
     function selectedAdapter() {
         if (
             typeof JobPilotBossAdapter !== "undefined" &&
@@ -93,6 +106,21 @@
     }
 
     async function handleCommand(envelope) {
+        if (envelope.message_type === "collect_job_page") {
+            const collector = selectedCollector();
+            if (!collector) {
+                await emit("tab_unavailable", envelope.task_id, {
+                    reason: "unsupported_navigation",
+                });
+                return;
+            }
+            const evidence = collector.collect(
+                document,
+                window.location.href,
+            );
+            await requestJobExtraction(envelope, collector, evidence);
+            return;
+        }
         const selected = selectedAdapter();
         if (!selected) {
             await emit("tab_unavailable", envelope.task_id, {
@@ -218,6 +246,22 @@
     }
 
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+        if (message.type === "jobpilot_verify_identity") {
+            const collector = selectedCollector();
+            if (!collector) {
+                sendResponse({ok: false});
+                return false;
+            }
+            const evidence = collector.collect(document, window.location.href);
+            const pageIdentity = collector.pageIdentity(evidence);
+            sendResponse({
+                ok: true,
+                matches: pageIdentity === message.pageIdentity,
+                pageIdentity,
+                url: window.location.href,
+            });
+            return false;
+        }
         if (message.type !== "jobpilot_command") {
             return false;
         }
