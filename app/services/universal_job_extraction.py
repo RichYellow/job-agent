@@ -183,7 +183,40 @@ def _parse_model_output(
     vision_used: bool,
 ) -> UniversalJobExtraction:
     try:
-        payload = json.loads(raw_content)
+        content = raw_content.strip().lstrip("\ufeff")
+        fenced = re.fullmatch(
+            r"```(?:json)?\s*(.*?)\s*```",
+            content,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if fenced:
+            content = fenced.group(1).strip()
+
+        try:
+            payload = json.loads(content)
+        except json.JSONDecodeError as initial_error:
+            decoder = json.JSONDecoder()
+            payload = None
+            for match in re.finditer(r"\{", content):
+                try:
+                    candidate, _ = decoder.raw_decode(content[match.start():])
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(candidate, dict):
+                    payload = candidate
+                    break
+            if payload is None:
+                raise initial_error
+
+        if (
+            isinstance(payload, dict)
+            and not {"title", "company"}.issubset(payload)
+        ):
+            for wrapper_key in ("extraction", "job", "result", "data"):
+                wrapped = payload.get(wrapper_key)
+                if isinstance(wrapped, dict):
+                    payload = wrapped
+                    break
         if not isinstance(payload, dict):
             raise TypeError("model response is not an object")
         extraction = UniversalJobExtraction.model_validate(payload)

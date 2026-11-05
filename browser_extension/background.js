@@ -286,7 +286,7 @@ async function uploadJobEvidence(message, sender) {
         } else if (response.status === 409) {
             error.code = "page_changed";
         } else if (response.status === 422) {
-            error.code = "not_a_job_page";
+            error.code = "extraction_failed";
         } else if (response.status >= 500) {
             error.code = "vision_unavailable";
         } else {

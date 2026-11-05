@@ -82,6 +82,7 @@ function stateLabel(panelState) {
         not_a_job_page: "当前页面不像具体岗位详情页，请切换页面后重试",
         session_auth_required: "浏览器连接已失效，请在扩展弹窗中重新配对",
         vision_unavailable: "视觉识别暂不可用，请核对页面或模型设置",
+        analysis_error: "岗位页面已读取，但模型结果格式异常，请重试或检查模型设置",
         collection_error: "岗位页面读取失败，请检查页面后重试",
         page_changed: "岗位页面已变化，请重新分析当前页面",
         recommended: "该岗位达到推荐阈值",

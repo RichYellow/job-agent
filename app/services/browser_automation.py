@@ -1351,7 +1351,9 @@ async def handle_browser_event(
             "vision_unavailable",
         }:
             current_step = "vision_unavailable"
-        elif code in {"extraction_failed", "not_a_job_page"}:
+        elif code == "extraction_failed":
+            current_step = "analysis_error"
+        elif code == "not_a_job_page":
             current_step = "not_a_job_page"
         else:
             current_step = "collection_error"

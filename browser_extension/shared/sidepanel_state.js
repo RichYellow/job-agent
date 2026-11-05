@@ -67,7 +67,7 @@
                 return "vision_unavailable";
             }
             if (task.current_step === "analysis_error") {
-                return "vision_unavailable";
+                return "analysis_error";
             }
             if (task.current_step === "collection_error") {
                 return "collection_error";
@@ -90,7 +90,7 @@
         if (state === "needs_job_confirmation") {
             return ["confirm_job"];
         }
-        if (["vision_unavailable", "not_a_job_page", "collection_error", "page_changed"].includes(state)) {
+        if (["vision_unavailable", "analysis_error", "not_a_job_page", "collection_error", "page_changed"].includes(state)) {
             return ["retry_analysis"];
         }
         if (["not_recommended", "needs_confirmation"].includes(state)) {
