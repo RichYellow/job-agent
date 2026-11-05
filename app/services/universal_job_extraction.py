@@ -169,11 +169,86 @@ def _build_prompt(evidence: UniversalPageEvidence) -> str:
         "允许字段为 external_id、title、company、location、salary_text、salary_min、"
         "salary_max、experience_level、education_level、employment_type、description、"
         "requirements、field_evidence。每个非空字段都必须在 field_evidence 中提供 "
-        "confidence、evidence_type、excerpt；title 和 company 必须存在。\n"
+        "confidence、evidence_type、excerpt；title 和 company 必须存在。"
+        "requirements 必须是字符串数组，不得返回单个字符串。"
+        "confidence 只能是 explicit、inferred、missing、user_confirmed 之一，不得使用数字。"
+        "evidence_type 只能是 json_ld、visible_text、vision、combined、user 之一；"
+        "截图证据必须写 vision，不得写 screenshot。\n"
         "<UNTRUSTED_PAGE_EVIDENCE>\n"
         + json.dumps(untrusted, ensure_ascii=False, separators=(",", ":"))
         + "\n</UNTRUSTED_PAGE_EVIDENCE>"
     )
+
+
+def _split_requirement_text(value: str) -> list[str]:
+    cleaned = clean_evidence_text(value)
+    if not cleaned:
+        return []
+    sections = [
+        item.strip()
+        for item in re.split(r"(?<!\d)(?=\d+[.、])", cleaned)
+        if item.strip() and not re.fullmatch(r"(?:任职|岗位|职位)?要求[:：]?", item.strip())
+    ]
+    if not sections:
+        sections = [cleaned]
+
+    bounded: list[str] = []
+    for section in sections:
+        remaining = section
+        while len(remaining) > 500 and len(bounded) < 50:
+            cut = max(
+                remaining.rfind(mark, 0, 500)
+                for mark in ("。", "；", ";", "，", ",")
+            )
+            cut = cut + 1 if cut >= 100 else 500
+            bounded.append(remaining[:cut].strip())
+            remaining = remaining[cut:].strip()
+        if remaining and len(bounded) < 50:
+            bounded.append(remaining)
+    return bounded
+
+
+def _normalize_model_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(payload)
+    if isinstance(normalized.get("requirements"), str):
+        normalized["requirements"] = _split_requirement_text(
+            normalized["requirements"]
+        )
+
+    field_evidence = normalized.get("field_evidence")
+    if not isinstance(field_evidence, dict):
+        return normalized
+
+    normalized_evidence: dict[str, Any] = {}
+    evidence_type_aliases = {
+        "screenshot": "vision",
+        "screen": "vision",
+        "ocr": "vision",
+        "dom": "visible_text",
+        "text": "visible_text",
+    }
+    for field_name, raw_evidence in field_evidence.items():
+        if not isinstance(raw_evidence, dict):
+            normalized_evidence[field_name] = raw_evidence
+            continue
+        item = dict(raw_evidence)
+        confidence = item.get("confidence")
+        if isinstance(confidence, (int, float)) and not isinstance(confidence, bool):
+            if confidence <= 0:
+                item["confidence"] = "missing"
+            elif confidence >= 0.8:
+                item["confidence"] = "explicit"
+            else:
+                item["confidence"] = "inferred"
+        evidence_type = item.get("evidence_type")
+        if isinstance(evidence_type, str):
+            item["evidence_type"] = evidence_type_aliases.get(
+                evidence_type.casefold(),
+                evidence_type,
+            )
+        normalized_evidence[field_name] = item
+    normalized["field_evidence"] = normalized_evidence
+    return normalized
 
 
 def _parse_model_output(
@@ -219,6 +294,7 @@ def _parse_model_output(
                     break
         if not isinstance(payload, dict):
             raise TypeError("model response is not an object")
+        payload = _normalize_model_payload(payload)
         extraction = UniversalJobExtraction.model_validate(payload)
     except (json.JSONDecodeError, TypeError, ValidationError) as exc:
         logger.warning(
