@@ -60,6 +60,9 @@
             if (task.current_step === "not_a_job_page") {
                 return "not_a_job_page";
             }
+            if (task.current_step === "session_auth_required") {
+                return "session_auth_required";
+            }
             if (task.current_step === "vision_unavailable") {
                 return "vision_unavailable";
             }

@@ -80,6 +80,7 @@ function stateLabel(panelState) {
         analyzing: "正在执行岗位约束和简历匹配…",
         needs_job_confirmation: "部分岗位信息需要你核对后再分析",
         not_a_job_page: "当前页面不像具体岗位详情页，请切换页面后重试",
+        session_auth_required: "浏览器连接已失效，请在扩展弹窗中重新配对",
         vision_unavailable: "视觉识别暂不可用，请核对页面或模型设置",
         collection_error: "岗位页面读取失败，请检查页面后重试",
         page_changed: "岗位页面已变化，请重新分析当前页面",

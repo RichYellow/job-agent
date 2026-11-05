@@ -145,21 +145,25 @@ function connectSocket() {
     if (socket && [WebSocket.OPEN, WebSocket.CONNECTING].includes(socket.readyState)) {
         return;
     }
-    socket = new WebSocket(
+    const nextSocket = new WebSocket(
         `${WS_BASE}/api/browser-extension/ws?token=${encodeURIComponent(sessionToken)}`,
     );
-    socket.addEventListener("open", () => {
+    socket = nextSocket;
+    nextSocket.addEventListener("open", () => {
         reconnectAttempts = 0;
         startHeartbeat();
     });
-    socket.addEventListener("message", async (event) => {
+    nextSocket.addEventListener("message", async (event) => {
         try {
             await handleServerCommand(JSON.parse(event.data));
         } catch (_error) {
             // Invalid server messages are ignored; no page action is taken.
         }
     });
-    socket.addEventListener("close", () => {
+    nextSocket.addEventListener("close", () => {
+        if (socket !== nextSocket) {
+            return;
+        }
         stopHeartbeat();
         socket = null;
         if (sessionToken && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
@@ -180,8 +184,15 @@ async function pair(code) {
     if (!response.ok) {
         throw new Error(payload.detail || "配对失败");
     }
+    const previousSocket = socket;
     sessionToken = payload.token;
     await chrome.storage.session.set({jobpilotSessionToken: sessionToken});
+    reconnectAttempts = 0;
+    if (previousSocket) {
+        socket = null;
+        stopHeartbeat();
+        previousSocket.close(1000, "JobPilot 已重新配对");
+    }
     connectSocket();
 }
 
@@ -268,7 +279,9 @@ async function uploadJobEvidence(message, sender) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
         const error = new Error(payload.detail || "岗位页面提取失败");
-        if (response.status === 403) {
+        if (response.status === 401) {
+            error.code = "session_auth_required";
+        } else if (response.status === 403) {
             error.code = "screenshot_consent_required";
         } else if (response.status === 409) {
             error.code = "page_changed";

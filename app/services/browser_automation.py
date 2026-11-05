@@ -1335,12 +1335,15 @@ async def handle_browser_event(
             "model_unavailable",
             "not_a_job_page",
             "page_changed",
+            "session_auth_required",
             "screenshot_consent_required",
             "vision_unavailable",
         }
         if code not in allowed_codes:
             code = "collection_error"
-        if code == "page_changed":
+        if code == "session_auth_required":
+            current_step = "session_auth_required"
+        elif code == "page_changed":
             current_step = "page_changed"
         elif code in {
             "model_unavailable",
