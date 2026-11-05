@@ -380,9 +380,10 @@ async def extract_authorized_job_page(
     except UniversalJobExtractionError as exc:
         await clear_reservation()
         logger.warning(
-            "Universal job extraction rejected for task %s: %s",
+            "Universal job extraction rejected for task %s: %s; trace=%s",
             task.id,
             exc,
+            trace,
         )
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LLMClientError as exc:

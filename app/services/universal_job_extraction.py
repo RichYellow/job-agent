@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from datetime import datetime
 from typing import Any
@@ -17,6 +18,7 @@ from app.services.llm_client import LLMClientError, OpenAICompatibleClient
 
 
 VISION_REJECTION_STATUSES = {400, 404, 415, 422}
+logger = logging.getLogger(__name__)
 
 
 class UniversalJobExtractionError(ValueError):
@@ -186,6 +188,12 @@ def _parse_model_output(
             raise TypeError("model response is not an object")
         extraction = UniversalJobExtraction.model_validate(payload)
     except (json.JSONDecodeError, TypeError, ValidationError) as exc:
+        logger.warning(
+            "Universal job model output rejected (%s): %s; raw_prefix=%r",
+            type(exc).__name__,
+            exc,
+            raw_content[:4000],
+        )
         raise UniversalJobExtractionError("模型未返回有效且有证据支持的岗位 JSON") from exc
 
     corpus = clean_evidence_text(
