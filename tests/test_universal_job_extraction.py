@@ -262,5 +262,8 @@ async def test_model_cannot_pair_real_excerpt_with_fabricated_direct_fields():
     payload["field_evidence"]["company"]["excerpt"] = "示例科技"
     client = FakeClient(text=json.dumps(payload, ensure_ascii=False))
 
-    with pytest.raises(UniversalJobExtractionError, match="字段值"):
+    with pytest.raises(
+        UniversalJobExtractionError,
+        match="缺少页面证据支持",
+    ):
         await extract_universal_job(page_evidence(), None, client)
