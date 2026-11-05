@@ -6,6 +6,7 @@ from app.database.models.automation_task import (
 from app.database.models.answer_profile import (
     ApplicationAnswerProfile,
 )
+from app.database.models.automation_preference import AutomationPreference
 from app.database.models.job import Job
 from app.database.models.job_application import JobApplication
 from app.database.models.job_match import JobMatch
@@ -17,6 +18,7 @@ __all__ = [
     "ApplicationTask",
     "ApplicationTaskEvent",
     "ApplicationAnswerProfile",
+    "AutomationPreference",
     "Job",
     "JobApplication",
     "JobMatch",

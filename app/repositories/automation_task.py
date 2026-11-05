@@ -28,6 +28,7 @@ ALLOWED_TRANSITIONS = {
     },
     "waiting_user": {
         "running",
+        "succeeded",
         "skipped",
         "cancelled",
     },
@@ -68,6 +69,7 @@ async def create_automation_task(
     adapter_key: str | None,
     constraints_json: dict,
     max_submissions: int | None,
+    collector_key: str | None = None,
 ) -> ApplicationTask:
     existing = await get_active_task_for_target(
         session,
@@ -78,12 +80,14 @@ async def create_automation_task(
     if existing is not None:
         raise ActiveAutomationTaskError
 
+    effective_collector_key = collector_key or adapter_key
     task = ApplicationTask(
         mode=mode,
         resume_id=resume_id,
         job_id=job_id,
-        status=("ready" if target_url or adapter_key else "draft"),
+        status=("ready" if target_url or effective_collector_key else "draft"),
         target_url=target_url,
+        collector_key=effective_collector_key,
         adapter_key=adapter_key,
         constraints_json=constraints_json,
         max_submissions=max_submissions,
@@ -226,7 +230,11 @@ async def transition_automation_task(
         if new_status == "waiting_user"
         else None
     )
-    task.error_code = error_code if new_status == "failed" else None
+    task.error_code = (
+        error_code
+        if new_status in {"failed", "waiting_user"}
+        else None
+    )
 
     await append_automation_task_event(
         session=session,
@@ -244,3 +252,29 @@ async def transition_automation_task(
     await session.commit()
     await session.refresh(task)
     return task
+
+
+async def pause_running_tasks_for_browser_loss(
+    session: AsyncSession,
+    reason: str,
+) -> list[int]:
+    result = await session.execute(
+        select(ApplicationTask).where(
+            ApplicationTask.mode == "semi_auto",
+            ApplicationTask.status == "running",
+        )
+    )
+    tasks = list(result.scalars().all())
+    paused_ids: list[int] = []
+    for task in tasks:
+        await transition_automation_task(
+            session=session,
+            task=task,
+            new_status="waiting_user",
+            current_step="browser_connection",
+            waiting_reason=reason,
+            error_code=None,
+            message="浏览器连接中断，任务已暂停",
+        )
+        paused_ids.append(task.id)
+    return paused_ids

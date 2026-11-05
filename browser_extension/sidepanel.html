@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>JobPilot 当前岗位分析</title>
+    <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+    <main class="panel-shell">
+        <header class="hero">
+            <span class="eyebrow">JOBPILOT · 通用岗位辅助</span>
+            <h1>当前岗位分析</h1>
+            <p id="state-message">正在连接本地 JobPilot……</p>
+        </header>
+
+        <section class="card setup-card">
+            <label for="resume-select">本次使用的简历</label>
+            <select id="resume-select"><option value="">正在加载……</option></select>
+            <p id="constraint-summary" class="muted">岗位约束从自动投递中心读取。</p>
+            <button id="analyze-button" type="button">分析当前岗位</button>
+        </section>
+
+        <section id="job-confirmation-panel" class="card" hidden>
+            <div class="section-heading">
+                <div>
+                    <h2 id="job-details-heading">确认岗位信息</h2>
+                    <p class="muted">请核对标记为“需要确认”的字段，修改后继续匹配。</p>
+                </div>
+            </div>
+            <div class="confirmation-grid">
+                <label>岗位名称 <span data-confidence-for="title"></span>
+                    <input id="confirm-title" data-job-field="title" maxlength="200">
+                </label>
+                <label>公司名称 <span data-confidence-for="company"></span>
+                    <input id="confirm-company" data-job-field="company" maxlength="200">
+                </label>
+                <label>工作地点 <span data-confidence-for="location"></span>
+                    <input id="confirm-location" data-job-field="location" maxlength="200">
+                </label>
+                <div class="split-fields">
+                    <label>最低月薪（元）
+                        <input id="confirm-salary-min" data-job-field="salary_min" type="number" min="0" max="10000000">
+                    </label>
+                    <label>最高月薪（元）
+                        <input id="confirm-salary-max" data-job-field="salary_max" type="number" min="0" max="10000000">
+                    </label>
+                </div>
+                <label>薪资原文 <span data-confidence-for="salary_text"></span>
+                    <input id="confirm-salary-text" data-job-field="salary_text" maxlength="200">
+                </label>
+                <label>经验要求 <span data-confidence-for="experience_level"></span>
+                    <input id="confirm-experience" data-job-field="experience_level" maxlength="100">
+                </label>
+                <label>学历要求 <span data-confidence-for="education_level"></span>
+                    <input id="confirm-education" data-job-field="education_level" maxlength="100">
+                </label>
+                <label>用工类型 <span data-confidence-for="employment_type"></span>
+                    <input id="confirm-employment" data-job-field="employment_type" maxlength="100">
+                </label>
+                <label>职位描述 <span data-confidence-for="description"></span>
+                    <textarea id="confirm-description" data-job-field="description" maxlength="12000" rows="5"></textarea>
+                </label>
+                <label>任职要求（每行一条） <span data-confidence-for="requirements"></span>
+                    <textarea id="confirm-requirements" data-job-field="requirements" maxlength="12000" rows="5"></textarea>
+                </label>
+            </div>
+            <h2>字段证据</h2>
+            <ul id="job-evidence-list" class="result-list evidence-list"></ul>
+            <button id="confirm-job-button" type="button" hidden>确认并继续分析</button>
+        </section>
+
+        <section id="analysis-panel" class="card" hidden>
+            <div class="score-row">
+                <div><span class="label">匹配分</span><strong id="match-score">—</strong></div>
+                <span id="recommendation-badge" class="badge">等待分析</span>
+            </div>
+
+            <h2>硬性检查</h2>
+            <ul id="hard-checks" class="result-list"></ul>
+
+            <h2>匹配优势</h2>
+            <ul id="strengths" class="result-list"></ul>
+
+            <h2>风险与差距</h2>
+            <ul id="risks" class="result-list"></ul>
+
+            <h2>首句消息</h2>
+            <textarea id="message-editor" maxlength="500" rows="5" placeholder="分析推荐后会在这里生成可编辑消息"></textarea>
+            <div class="action-row">
+                <button id="override-button" class="secondary" type="button">仍然生成</button>
+                <button id="copy-button" class="secondary" type="button" hidden>复制消息</button>
+                <button id="fill-button" type="button">填入当前页面</button>
+            </div>
+            <p class="safety-note">JobPilot 只负责复制或填入。请回到招聘页面检查，并由你亲自发送。</p>
+        </section>
+
+        <p id="panel-error" class="error" role="alert"></p>
+    </main>
+    <script src="shared/sidepanel_state.js"></script>
+    <script src="sidepanel.js"></script>
+</body>
+</html>

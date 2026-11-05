@@ -109,6 +109,34 @@ async def test_generate_returns_model_reply() -> None:
         == "Bearer test-api-key"
     )
 
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_generate_with_images_sends_one_bounded_data_image() -> None:
+    client = create_client()
+    mocked_request = respx.post(
+        "https://example.com/v1/chat/completions"
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "{}"}}]},
+        )
+    )
+
+    reply = await client.generate_with_images(
+        "extract",
+        [b"small-image"],
+        mime_type="image/jpeg",
+    )
+
+    assert reply == "{}"
+    sent_data = json.loads(mocked_request.calls.last.request.content)
+    content = sent_data["messages"][0]["content"]
+    assert content[0] == {"type": "text", "text": "extract"}
+    assert content[1]["image_url"]["url"].startswith(
+        "data:image/jpeg;base64,"
+    )
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_generate_raises_error_for_invalid_api_key() -> None:

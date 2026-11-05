@@ -1,9 +1,9 @@
-from pydantic import AnyHttpUrl, BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr
 
 class ModelConfigUpdate(BaseModel):
     """Model configuration fields that users can update."""
 
-    base_url: AnyHttpUrl
+    base_url: str = Field(min_length=1, max_length=500)
     model_name: str = Field(
         min_length=1,
         max_length=200,
@@ -13,7 +13,9 @@ class ModelConfigUpdate(BaseModel):
         min_length=1,
         max_length=1000,
     )
-    
+    allow_page_screenshots: bool = False
+
+
 class ModelConfigResponse(BaseModel):
     """安全返回给客户端的模型配置摘要。"""
 
@@ -26,3 +28,4 @@ class ModelConfigResponse(BaseModel):
     api_key_configured: bool
     model_configured: bool
     configured: bool
+    allow_page_screenshots: bool

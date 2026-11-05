@@ -19,6 +19,18 @@ from app.schemas.automation_task import (
     AutomationTaskEventResponse,
     AutomationTaskResponse,
 )
+from app.api.routes.browser_extension import get_browser_session_manager
+from app.services.browser_automation import (
+    BrowserAutomationError,
+    create_current_job_model_client,
+    confirm_universal_job_for_task,
+    fill_message_for_task,
+    generate_message_for_task,
+    boss_page_identity,
+    retry_universal_collection_for_task,
+    start_semi_auto_task,
+)
+from app.services.browser_session import BrowserSessionManager
 
 
 router = APIRouter(tags=["automation-tasks"])
@@ -33,6 +45,11 @@ async def create_automation_task_endpoint(
     request: AutomationTaskCreate,
     session: AsyncSession = Depends(get_db),
 ) -> AutomationTaskResponse:
+    if request.adapter_key == "boss" and boss_page_identity(request.target_url) is None:
+        raise HTTPException(
+            status_code=422,
+            detail="BOSS 半自动任务必须使用受支持的 HTTPS 具体岗位页",
+        )
     resume = await get_resume_by_id(
         session,
         request.resume_id,
@@ -63,6 +80,7 @@ async def create_automation_task_endpoint(
             resume_id=request.resume_id,
             job_id=request.job_id,
             target_url=target_url,
+            collector_key=request.collector_key,
             adapter_key=request.adapter_key,
             constraints_json=request.constraints.model_dump(
                 exclude_defaults=True
@@ -142,6 +160,9 @@ async def automation_task_action_endpoint(
     task_id: int,
     request: AutomationTaskAction,
     session: AsyncSession = Depends(get_db),
+    browser_manager: BrowserSessionManager = Depends(
+        get_browser_session_manager
+    ),
 ) -> AutomationTaskResponse:
     task = await get_automation_task_by_id(session, task_id)
     if task is None:
@@ -155,39 +176,63 @@ async def automation_task_action_endpoint(
                 raise AutomationTaskTransitionError(
                     "只有草稿或就绪任务可以启动"
                 )
-            if task.status == "draft":
+            if task.mode == "semi_auto":
+                task = await start_semi_auto_task(
+                    session,
+                    task,
+                    browser_manager,
+                )
+            else:
+                if task.status == "draft":
+                    task = await transition_automation_task(
+                        session=session,
+                        task=task,
+                        new_status="ready",
+                        current_step="prepared",
+                        waiting_reason=None,
+                        error_code=None,
+                        message="任务准备完成",
+                    )
                 task = await transition_automation_task(
                     session=session,
                     task=task,
-                    new_status="ready",
-                    current_step="prepared",
+                    new_status="running",
+                    current_step="starting",
                     waiting_reason=None,
                     error_code=None,
-                    message="任务准备完成",
+                    message="任务已启动",
                 )
-            task = await transition_automation_task(
-                session=session,
-                task=task,
-                new_status="running",
-                current_step="starting",
-                waiting_reason=None,
-                error_code=None,
-                message="任务已启动",
-            )
         elif request.action == "continue":
             if task.status != "waiting_user":
                 raise AutomationTaskTransitionError(
                     "只有等待用户处理的任务可以继续"
                 )
-            task = await transition_automation_task(
-                session=session,
-                task=task,
-                new_status="running",
-                current_step="resuming",
-                waiting_reason=None,
-                error_code=None,
-                message="用户已处理，任务继续",
-            )
+            if (
+                task.mode == "semi_auto"
+                and (task.collector_key or task.adapter_key) == "universal"
+                and task.current_step in {
+                    "analysis_error",
+                    "collection_error",
+                    "not_a_job_page",
+                    "page_changed",
+                    "vision_unavailable",
+                }
+            ):
+                task = await retry_universal_collection_for_task(
+                    session,
+                    task,
+                    browser_manager,
+                )
+            else:
+                task = await transition_automation_task(
+                    session=session,
+                    task=task,
+                    new_status="running",
+                    current_step="resuming",
+                    waiting_reason=None,
+                    error_code=None,
+                    message="用户已处理，任务继续",
+                )
         elif request.action == "skip":
             if task.status != "waiting_user":
                 raise AutomationTaskTransitionError(
@@ -202,6 +247,31 @@ async def automation_task_action_endpoint(
                 error_code=None,
                 message="用户已跳过当前任务",
             )
+        elif request.action == "generate_message":
+            if task.mode == "full_auto":
+                raise BrowserAutomationError("全自动任务不允许人工覆盖")
+            model_client = await create_current_job_model_client(session)
+            task = await generate_message_for_task(
+                session,
+                task,
+                model_client,
+            )
+        elif request.action == "fill_message":
+            task = await fill_message_for_task(
+                session,
+                task,
+                browser_manager,
+                request.message or "",
+            )
+        elif request.action == "confirm_job":
+            model_client = await create_current_job_model_client(session)
+            task = await confirm_universal_job_for_task(
+                session,
+                task,
+                request.job_fields,
+                model_client,
+                manager=browser_manager,
+            )
         else:
             task = await transition_automation_task(
                 session=session,
@@ -213,6 +283,11 @@ async def automation_task_action_endpoint(
                 message="用户已终止任务",
             )
     except AutomationTaskTransitionError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+    except BrowserAutomationError as exc:
         raise HTTPException(
             status_code=409,
             detail=str(exc),

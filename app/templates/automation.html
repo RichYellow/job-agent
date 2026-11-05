@@ -14,9 +14,18 @@
             <p>配置半自动或实验性全自动任务；提交成功前不会生成投递记录。</p>
         </div>
         <div class="browser-status-card">
-            <span>浏览器连接</span>
-            <strong id="browser-connection-status">未连接</strong>
-            <small>真实浏览器控制将在下一阶段接入</small>
+            <div class="browser-status-heading">
+                <span>浏览器连接</span>
+                <strong id="browser-connection-status">正在检查</strong>
+            </div>
+            <div id="browser-authorized-tab" class="browser-authorized-tab">
+                尚未授权申请页面
+            </div>
+            <div class="browser-pairing-row">
+                <code id="browser-pairing-code" aria-live="polite">未生成配对码</code>
+                <button id="browser-create-pairing" class="button button-secondary" type="button">生成配对码</button>
+            </div>
+            <small id="browser-last-heartbeat">需要 Edge 扩展连接并授权当前页面</small>
         </div>
     </section>
 
@@ -55,13 +64,19 @@
                         </select>
                     </label>
                     <label class="field">
-                        <span>当前申请页面</span>
-                        <input id="automation-target-url" type="url" maxlength="1000" placeholder="https://...">
+                        <span>已授权申请页面</span>
+                        <input id="automation-target-url" type="url" maxlength="1000" placeholder="请先在上方连接并授权 Edge 页面" readonly>
                     </label>
                 </section>
 
-                <section id="full-auto-fields" class="automation-mode-fields" hidden>
-                    <h4>岗位约束</h4>
+                <section id="automation-constraints" class="automation-mode-fields">
+                    <div class="automation-constraint-heading">
+                        <div>
+                            <h4>岗位约束</h4>
+                            <p>半自动分析和全自动筛选共用；每个任务会保存一份当时的规则快照。</p>
+                        </div>
+                        <button id="constraint-save" class="button button-secondary" type="button">保存岗位约束</button>
+                    </div>
                     <div class="automation-constraint-grid">
                         <label class="field"><span>目标关键词</span><input id="constraint-include" placeholder="Python, AI Agent"></label>
                         <label class="field"><span>排除关键词</span><input id="constraint-exclude" placeholder="销售, 外包"></label>
@@ -69,9 +84,17 @@
                         <label class="field"><span>远程要求</span><select id="constraint-remote"><option value="">不限</option><option value="remote">远程</option><option value="hybrid">混合</option><option value="onsite">现场</option></select></label>
                         <label class="field"><span>最低薪资</span><input id="constraint-salary-min" type="number" min="0"></label>
                         <label class="field"><span>最高薪资</span><input id="constraint-salary-max" type="number" min="0"></label>
+                        <label class="field"><span>可接受经验要求</span><input id="constraint-experience" placeholder="1-3年, 3-5年"></label>
+                        <label class="field"><span>可接受学历要求</span><input id="constraint-education" placeholder="本科, 硕士"></label>
+                        <label class="field"><span>用工类型</span><input id="constraint-employment" placeholder="全职, 实习"></label>
                         <label class="field"><span>公司黑名单</span><input id="constraint-companies" placeholder="公司名称，用逗号分隔"></label>
                         <label class="field"><span>发布时间范围（天）</span><input id="constraint-days" type="number" min="1"></label>
+                        <label class="field"><span>推荐分数线</span><input id="constraint-match-threshold" type="number" min="0" max="100" value="70"></label>
                     </div>
+                    <p id="constraint-message" class="form-message" aria-live="polite"></p>
+                </section>
+
+                <section id="full-auto-fields" class="automation-mode-fields" hidden>
                     <label class="field">
                         <span>单次最大投递数量</span>
                         <input id="automation-max-submissions" type="number" min="1" value="5">
@@ -96,6 +119,9 @@
                 <div class="loading-state">正在加载任务……</div>
             </div>
             <div id="automation-event-list" class="automation-event-list" hidden></div>
+            <template id="automation-start-action-template">
+                <button class="button button-primary" type="button" data-task-action="start">开始填写</button>
+            </template>
         </article>
     </section>
 

@@ -9,3 +9,4 @@ logs/
 htmlcov/
 .vscode/
 .superpowers/
+.worktrees/

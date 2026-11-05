@@ -29,16 +29,62 @@
 
 .browser-status-card {
     display: grid;
-    min-width: 220px;
-    gap: 5px;
+    min-width: min(420px, 42vw);
+    gap: 10px;
     padding: 16px;
     border: 1px solid #d0d5dd;
     border-radius: 14px;
     background: #f8fafc;
 }
 
-.browser-status-card strong {
+.browser-status-heading,
+.browser-pairing-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.browser-status-card strong.is-offline {
     color: #b54708;
+}
+
+.browser-status-card strong.is-online {
+    color: #027a48;
+}
+
+.browser-authorized-tab {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    padding: 10px;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #667085;
+    font-size: 12px;
+}
+
+.browser-authorized-tab strong,
+.browser-authorized-tab span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.browser-authorized-tab strong {
+    color: #101828;
+}
+
+.browser-pairing-row code {
+    min-width: 108px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #eef4ff;
+    color: #3538cd;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: center;
 }
 
 .automation-grid {
@@ -89,6 +135,24 @@
     border: 1px solid #e4e7ec;
     border-radius: 14px;
     background: #fbfcfe;
+}
+
+.automation-constraint-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.automation-constraint-heading h4,
+.automation-constraint-heading p {
+    margin: 0;
+}
+
+.automation-constraint-heading p {
+    margin-top: 4px;
+    color: #667085;
+    font-size: 12px;
 }
 
 .automation-constraint-grid {
@@ -192,7 +256,8 @@
 
 @media (max-width: 720px) {
     .automation-hero,
-    .automation-task-heading {
+    .automation-task-heading,
+    .automation-constraint-heading {
         align-items: flex-start;
         flex-direction: column;
     }
@@ -205,5 +270,12 @@
 
     .browser-status-card {
         width: 100%;
+        min-width: 0;
+    }
+
+    .browser-status-heading,
+    .browser-pairing-row {
+        align-items: stretch;
+        flex-direction: column;
     }
 }

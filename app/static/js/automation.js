@@ -11,12 +11,21 @@ const automationNodes = {
     taskList: document.querySelector("#automation-task-list"),
     eventList: document.querySelector("#automation-event-list"),
     refresh: document.querySelector("#automation-refresh"),
+    browserStatus: document.querySelector("#browser-connection-status"),
+    authorizedTab: document.querySelector("#browser-authorized-tab"),
+    pairingCode: document.querySelector("#browser-pairing-code"),
+    createPairing: document.querySelector("#browser-create-pairing"),
+    lastHeartbeat: document.querySelector("#browser-last-heartbeat"),
+    constraintSave: document.querySelector("#constraint-save"),
+    constraintMessage: document.querySelector("#constraint-message"),
 };
 
 const automationState = {
     resumes: [],
     jobs: [],
     tasks: [],
+    browser: null,
+    constraints: null,
 };
 
 const automationStatusLabels = {
@@ -67,9 +76,132 @@ function optionalAutomationNumber(selector) {
     return value ? Number(value) : null;
 }
 
+function buildAutomationConstraints() {
+    return {
+        include_keywords: splitAutomationList(document.querySelector("#constraint-include").value),
+        exclude_keywords: splitAutomationList(document.querySelector("#constraint-exclude").value),
+        locations: splitAutomationList(document.querySelector("#constraint-locations").value),
+        remote_preference: document.querySelector("#constraint-remote").value || null,
+        salary_min: optionalAutomationNumber("#constraint-salary-min"),
+        salary_max: optionalAutomationNumber("#constraint-salary-max"),
+        experience_levels: splitAutomationList(document.querySelector("#constraint-experience").value),
+        education_levels: splitAutomationList(document.querySelector("#constraint-education").value),
+        employment_types: splitAutomationList(document.querySelector("#constraint-employment").value),
+        company_blacklist: splitAutomationList(document.querySelector("#constraint-companies").value),
+        posted_within_days: optionalAutomationNumber("#constraint-days"),
+        match_threshold: Number(document.querySelector("#constraint-match-threshold").value || 70),
+    };
+}
+
+function renderAutomationConstraints(constraints) {
+    document.querySelector("#constraint-include").value = (constraints.include_keywords || []).join(", ");
+    document.querySelector("#constraint-exclude").value = (constraints.exclude_keywords || []).join(", ");
+    document.querySelector("#constraint-locations").value = (constraints.locations || []).join(", ");
+    document.querySelector("#constraint-remote").value = constraints.remote_preference || "";
+    document.querySelector("#constraint-salary-min").value = constraints.salary_min ?? "";
+    document.querySelector("#constraint-salary-max").value = constraints.salary_max ?? "";
+    document.querySelector("#constraint-experience").value = (constraints.experience_levels || []).join(", ");
+    document.querySelector("#constraint-education").value = (constraints.education_levels || []).join(", ");
+    document.querySelector("#constraint-employment").value = (constraints.employment_types || []).join(", ");
+    document.querySelector("#constraint-companies").value = (constraints.company_blacklist || []).join(", ");
+    document.querySelector("#constraint-days").value = constraints.posted_within_days ?? "";
+    document.querySelector("#constraint-match-threshold").value = constraints.match_threshold ?? 70;
+}
+
+async function loadAutomationPreference() {
+    const preference = await requestAutomationJson("/api/automation-preference");
+    automationState.constraints = preference.constraints;
+    renderAutomationConstraints(preference.constraints);
+}
+
+async function saveAutomationPreference() {
+    automationNodes.constraintSave.disabled = true;
+    automationNodes.constraintMessage.textContent = "";
+    try {
+        const preference = await requestAutomationJson(
+            "/api/automation-preference",
+            {
+                method: "PUT",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({constraints: buildAutomationConstraints()}),
+            }
+        );
+        automationState.constraints = preference.constraints;
+        renderAutomationConstraints(preference.constraints);
+        automationNodes.constraintMessage.textContent = "岗位约束已保存";
+        automationNodes.constraintMessage.className = "form-message success";
+    } catch (error) {
+        automationNodes.constraintMessage.textContent = error.message;
+        automationNodes.constraintMessage.className = "form-message error";
+    } finally {
+        automationNodes.constraintSave.disabled = false;
+    }
+}
+
 function showAutomationMessage(message, type) {
     automationNodes.message.textContent = message;
     automationNodes.message.className = "form-message " + (type || "");
+}
+
+function renderBrowserConnectionStatus() {
+    const browser = automationState.browser;
+    const authorizedTab = browser?.authorized_tab;
+    automationNodes.browserStatus.className = "";
+    if (!browser?.connected) {
+        automationNodes.browserStatus.textContent = "未连接";
+        automationNodes.browserStatus.classList.add("is-offline");
+        automationNodes.authorizedTab.textContent = "尚未授权申请页面";
+        automationNodes.targetUrl.value = "";
+        automationNodes.lastHeartbeat.textContent = "请生成配对码，再到 Edge 扩展中输入";
+        return;
+    }
+
+    automationNodes.browserStatus.textContent = authorizedTab
+        ? "已连接·页面已授权"
+        : "已连接·等待页面授权";
+    automationNodes.browserStatus.classList.add("is-online");
+    if (authorizedTab) {
+        automationNodes.authorizedTab.innerHTML =
+            "<strong>" + escapeAutomationHtml(authorizedTab.title || "未命名页面") + "</strong>" +
+            "<span>" + escapeAutomationHtml(authorizedTab.url) + "</span>" +
+            "<small>适配器：" + escapeAutomationHtml(authorizedTab.adapter_key) + "</small>";
+        automationNodes.targetUrl.value = authorizedTab.url;
+    } else {
+        automationNodes.authorizedTab.textContent = "请在扩展中授权当前申请页面";
+        automationNodes.targetUrl.value = "";
+    }
+    automationNodes.lastHeartbeat.textContent = browser.last_heartbeat_at
+        ? "最近心跳：" + new Date(browser.last_heartbeat_at).toLocaleString()
+        : "扩展已连接";
+}
+
+async function loadBrowserConnectionStatus() {
+    try {
+        automationState.browser = await requestAutomationJson(
+            "/api/browser-extension/status"
+        );
+    } catch (error) {
+        automationState.browser = null;
+        automationNodes.lastHeartbeat.textContent = "状态读取失败：" + error.message;
+    }
+    renderBrowserConnectionStatus();
+}
+
+async function createBrowserPairingCode() {
+    automationNodes.createPairing.disabled = true;
+    try {
+        const challenge = await requestAutomationJson(
+            "/api/browser-extension/pairing-code",
+            {method: "POST"}
+        );
+        automationNodes.pairingCode.textContent = challenge.code;
+        automationNodes.lastHeartbeat.textContent = "配对码 5 分钟内有效，请在 Edge 扩展中输入";
+    } catch (error) {
+        automationNodes.pairingCode.textContent = "生成失败";
+        automationNodes.lastHeartbeat.textContent = error.message;
+    } finally {
+        automationNodes.createPairing.disabled = false;
+    }
 }
 
 function updateAutomationMode() {
@@ -124,6 +256,9 @@ function renderAutomationTasks() {
         const mode = task.mode === "full_auto" ? "全自动（实验性）" : "半自动";
         const actions = [];
         actions.push('<button class="button button-secondary" type="button" data-task-action="events">查看事件</button>');
+        if (task.status === "ready") {
+            actions.push('<button class="button button-primary" type="button" data-task-action="start">开始填写</button>');
+        }
         if (task.status === "waiting_user") {
             actions.push('<button class="button button-primary" type="button" data-task-action="continue">继续</button>');
             actions.push('<button class="button button-secondary" type="button" data-task-action="skip">跳过</button>');
@@ -175,12 +310,17 @@ async function loadAutomationData() {
 function buildAutomationPayload() {
     const mode = currentAutomationMode();
     if (mode === "semi_auto") {
+        const authorizedTab = automationState.browser?.authorized_tab;
+        if (!automationState.browser?.connected || !authorizedTab) {
+            throw new Error("请先连接 Edge 扩展并授权当前申请页面");
+        }
         return {
             mode,
             resume_id: Number(automationNodes.resume.value),
             job_id: Number(automationNodes.job.value),
-            target_url: automationNodes.targetUrl.value.trim() || null,
-            adapter_key: "generic",
+            target_url: authorizedTab.url,
+            adapter_key: authorizedTab.adapter_key,
+            constraints: buildAutomationConstraints(),
         };
     }
     return {
@@ -188,16 +328,7 @@ function buildAutomationPayload() {
         resume_id: Number(automationNodes.resume.value),
         adapter_key: "experimental",
         max_submissions: Number(automationNodes.maxSubmissions.value),
-        constraints: {
-            include_keywords: splitAutomationList(document.querySelector("#constraint-include").value),
-            exclude_keywords: splitAutomationList(document.querySelector("#constraint-exclude").value),
-            locations: splitAutomationList(document.querySelector("#constraint-locations").value),
-            remote_preference: document.querySelector("#constraint-remote").value || null,
-            salary_min: optionalAutomationNumber("#constraint-salary-min"),
-            salary_max: optionalAutomationNumber("#constraint-salary-max"),
-            company_blacklist: splitAutomationList(document.querySelector("#constraint-companies").value),
-            posted_within_days: optionalAutomationNumber("#constraint-days"),
-        },
+        constraints: buildAutomationConstraints(),
     };
 }
 
@@ -213,7 +344,7 @@ automationNodes.form.addEventListener("submit", async (event) => {
         showAutomationMessage(
             task.mode === "full_auto"
                 ? "实验性约束配置已保存；当前不会执行真实网站操作。"
-                : "半自动任务已保存；浏览器执行器将在下一阶段接入。",
+                : "半自动任务已就绪，可在任务卡中开始填写。",
             "success"
         );
         await loadAutomationData();
@@ -258,6 +389,13 @@ document.querySelectorAll('[name="automation-mode"]').forEach((input) => {
     input.addEventListener("change", updateAutomationMode);
 });
 automationNodes.refresh.addEventListener("click", loadAutomationData);
+automationNodes.createPairing.addEventListener("click", createBrowserPairingCode);
+automationNodes.constraintSave.addEventListener("click", saveAutomationPreference);
 
 updateAutomationMode();
-loadAutomationData();
+Promise.all([
+    loadAutomationData(),
+    loadBrowserConnectionStatus(),
+    loadAutomationPreference(),
+]);
+window.setInterval(loadBrowserConnectionStatus, 5000);

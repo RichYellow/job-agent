@@ -96,6 +96,10 @@ class ApplicationTask(Base):
         String(1000),
         nullable=True,
     )
+    collector_key: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
     adapter_key: Mapped[str | None] = mapped_column(
         String(100),
         nullable=True,

@@ -11,11 +11,17 @@ from app.api.routes.job_application import (
 from app.api.routes.automation_task import (
     router as automation_task_router,
 )
+from app.api.routes.automation_preference import (
+    router as automation_preference_router,
+)
 from app.api.routes.answer_profile import (
     router as answer_profile_router,
 )
 from app.api.routes.mock_application import (
     router as mock_application_router,
+)
+from app.api.routes.browser_extension import (
+    router as browser_extension_router,
 )
 from fastapi.staticfiles import StaticFiles
 from app.web.routes import router as web_router
@@ -34,8 +40,10 @@ app.include_router(job_router)
 app.include_router(job_match_router)
 app.include_router(job_application_router)
 app.include_router(automation_task_router)
+app.include_router(automation_preference_router)
 app.include_router(answer_profile_router)
 app.include_router(mock_application_router)
+app.include_router(browser_extension_router)
 
 app.mount(
     "/static",
