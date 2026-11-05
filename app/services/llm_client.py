@@ -1,4 +1,5 @@
 import base64
+from typing import Any
 
 import httpx
 
@@ -76,6 +77,8 @@ class OpenAICompatibleClient:
     async def _request(
         self,
         messages: list[dict],
+        *,
+        response_format: dict[str, Any] | None = None,
     ) -> str:
         """发送 Chat Completions 请求并提取文本。"""
 
@@ -92,6 +95,8 @@ class OpenAICompatibleClient:
             "model": self.model,
             "messages": messages,
         }
+        if response_format is not None:
+            payload["response_format"] = response_format
 
         try:
             async with httpx.AsyncClient(
@@ -194,6 +199,8 @@ class OpenAICompatibleClient:
     async def generate(
         self,
         message: str,
+        *,
+        response_format: dict[str, Any] | None = None,
     ) -> str:
         """向文本模型发送消息。"""
 
@@ -203,7 +210,8 @@ class OpenAICompatibleClient:
                     "role": "user",
                     "content": message,
                 }
-            ]
+            ],
+            response_format=response_format,
         )
 
     async def generate_with_images(
@@ -212,6 +220,7 @@ class OpenAICompatibleClient:
         images: list[bytes],
         *,
         mime_type: str = "image/png",
+        response_format: dict[str, Any] | None = None,
     ) -> str:
         """向支持视觉输入的模型发送文本和图片。"""
 
@@ -258,5 +267,6 @@ class OpenAICompatibleClient:
                     "role": "user",
                     "content": content,
                 }
-            ]
+            ],
+            response_format=response_format,
         )

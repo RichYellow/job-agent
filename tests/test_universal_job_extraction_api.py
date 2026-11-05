@@ -33,7 +33,14 @@ class FakeModelClient:
     def __init__(self):
         self.vision_calls = 0
 
-    async def generate_with_images(self, prompt, images, *, mime_type="image/png"):
+    async def generate_with_images(
+        self,
+        prompt,
+        images,
+        *,
+        mime_type="image/png",
+        response_format=None,
+    ):
         self.vision_calls += 1
         return json.dumps(
             {
@@ -67,7 +74,7 @@ class FakeModelClient:
             ensure_ascii=False,
         )
 
-    async def generate(self, prompt):
+    async def generate(self, prompt, *, response_format=None):
         raise AssertionError("consented image request should use vision")
 
 

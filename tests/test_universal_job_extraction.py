@@ -90,13 +90,20 @@ class FakeClient:
         self.vision_calls = []
         self.text_calls = []
 
-    async def generate_with_images(self, prompt, images, *, mime_type="image/png"):
+    async def generate_with_images(
+        self,
+        prompt,
+        images,
+        *,
+        mime_type="image/png",
+        response_format=None,
+    ):
         self.vision_calls.append((prompt, images, mime_type))
         if self.vision_error:
             raise self.vision_error
         return self.vision
 
-    async def generate(self, prompt):
+    async def generate(self, prompt, *, response_format=None):
         self.text_calls.append(prompt)
         return self.text
 

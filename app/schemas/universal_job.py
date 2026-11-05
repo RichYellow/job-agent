@@ -19,6 +19,7 @@ EvidenceType = Literal[
     "visible_text",
     "vision",
     "combined",
+    "source_url",
     "user",
 ]
 ExtractionMode = Literal[

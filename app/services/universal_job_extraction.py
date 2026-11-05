@@ -22,6 +22,90 @@ VISION_REJECTION_STATUSES = {400, 404, 415, 422}
 logger = logging.getLogger(__name__)
 
 
+_NULLABLE_STRING = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+_NULLABLE_INTEGER = {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+_EXTRACTION_FIELDS = (
+    "external_id",
+    "title",
+    "company",
+    "location",
+    "salary_text",
+    "salary_min",
+    "salary_max",
+    "experience_level",
+    "education_level",
+    "employment_type",
+    "description",
+    "requirements",
+)
+_FIELD_EVIDENCE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "confidence": {
+            "type": "string",
+            "enum": ["explicit", "inferred", "missing"],
+        },
+        "evidence_type": {
+            "type": "string",
+            "enum": [
+                "json_ld",
+                "visible_text",
+                "vision",
+                "combined",
+                "source_url",
+            ],
+        },
+        "excerpt": _NULLABLE_STRING,
+    },
+    "required": ["confidence", "evidence_type", "excerpt"],
+    "additionalProperties": False,
+}
+UNIVERSAL_JOB_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "job_extraction",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "external_id": {
+                    **_NULLABLE_STRING,
+                    "description": (
+                        "页面证据或 source_url 中明确出现的岗位 ID；无法确认时必须为 null"
+                    ),
+                },
+                "title": {"type": "string"},
+                "company": {"type": "string"},
+                "location": _NULLABLE_STRING,
+                "salary_text": _NULLABLE_STRING,
+                "salary_min": _NULLABLE_INTEGER,
+                "salary_max": _NULLABLE_INTEGER,
+                "experience_level": _NULLABLE_STRING,
+                "education_level": _NULLABLE_STRING,
+                "employment_type": _NULLABLE_STRING,
+                "description": _NULLABLE_STRING,
+                "requirements": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+                "field_evidence": {
+                    "type": "object",
+                    "properties": {
+                        field_name: {"$ref": "#/$defs/field_evidence"}
+                        for field_name in _EXTRACTION_FIELDS
+                    },
+                    "required": ["title", "company"],
+                    "additionalProperties": False,
+                },
+            },
+            "required": [*_EXTRACTION_FIELDS, "field_evidence"],
+            "additionalProperties": False,
+            "$defs": {"field_evidence": _FIELD_EVIDENCE_SCHEMA},
+        },
+    },
+}
+
+
 class UniversalJobExtractionError(ValueError):
     """Page evidence or model output cannot form a supported job snapshot."""
 
@@ -172,9 +256,13 @@ def _build_prompt(evidence: UniversalPageEvidence) -> str:
         "requirements、field_evidence。每个非空字段都必须在 field_evidence 中提供 "
         "confidence、evidence_type、excerpt；title 和 company 必须存在。"
         "requirements 必须是字符串数组，不得返回单个字符串。"
-        "confidence 只能是 explicit、inferred、missing、user_confirmed 之一，不得使用数字。"
-        "evidence_type 只能是 json_ld、visible_text、vision、combined、user 之一；"
-        "截图证据必须写 vision，不得写 screenshot。\n"
+        "confidence 只能是 explicit、inferred、missing 之一，不得使用数字或 user_confirmed。"
+        "evidence_type 只能是 json_ld、visible_text、vision、combined、source_url 之一，"
+        "不得使用 user；"
+        "截图证据必须写 vision，不得写 screenshot。"
+        "external_id 只能取自 source_url 或页面中明确出现的岗位 ID；"
+        "来自 URL 时 evidence_type 必须为 source_url，excerpt 必须包含原始 URL；"
+        "无法确认 external_id 时必须返回 null，且不得为它生成 field_evidence。\n"
         "<UNTRUSTED_PAGE_EVIDENCE>\n"
         + json.dumps(untrusted, ensure_ascii=False, separators=(",", ":"))
         + "\n</UNTRUSTED_PAGE_EVIDENCE>"
@@ -353,6 +441,7 @@ def _parse_model_output(
         )
     ).casefold()
     direct_fields = {
+        "external_id",
         "title",
         "company",
         "location",
@@ -362,6 +451,18 @@ def _parse_model_output(
         "employment_type",
     }
     for field_name, field_evidence in extraction.field_evidence.items():
+        if field_evidence.evidence_type == "source_url":
+            value = str(getattr(extraction, field_name, "") or "")
+            excerpt = field_evidence.excerpt or ""
+            if (
+                field_name != "external_id"
+                or not value
+                or value.casefold() not in evidence.source_url.casefold()
+                or evidence.source_url.casefold() not in excerpt.casefold()
+            ):
+                raise UniversalJobExtractionError(
+                    f"模型字段 {field_name} 的 URL 证据无效"
+                )
         if field_evidence.evidence_type in {"visible_text", "json_ld"}:
             support_text = (
                 str(getattr(extraction, field_name, "") or "")
@@ -410,6 +511,7 @@ async def extract_universal_job(
                 prompt,
                 [screenshot],
                 mime_type=screenshot_mime_type,
+                response_format=UNIVERSAL_JOB_RESPONSE_FORMAT,
             )
             if trace is not None:
                 trace["used_vision"] = True
@@ -420,7 +522,10 @@ async def extract_universal_job(
             if trace is not None:
                 trace["used_text_fallback"] = True
 
-    raw_content = await client.generate(prompt)
+    raw_content = await client.generate(
+        prompt,
+        response_format=UNIVERSAL_JOB_RESPONSE_FORMAT,
+    )
     return _parse_model_output(raw_content, evidence, vision_used=False)
 
 
