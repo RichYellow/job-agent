@@ -161,11 +161,14 @@
 }
 
 .resume-action {
+    display: inline-flex;
+    align-items: center;
     padding: 7px 10px;
     border-radius: 8px;
     cursor: pointer;
     font-size: 12px;
     font-weight: 700;
+    text-decoration: none;
 }
 
 .resume-action-edit {
@@ -176,6 +179,11 @@
 .resume-action-match {
     color: #6941c6;
     background: #f0e9ff;
+}
+
+.resume-action-export {
+    color: #0f766e;
+    background: #e6fffa;
 }
 
 .resume-action-delete {

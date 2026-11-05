@@ -163,7 +163,7 @@ AI 排版流程会使用 PyMuPDF 检查页数、空白页、横向溢出、最�
 
 - Web 框架：FastAPI、Uvicorn
 - 数据模型：Pydantic、SQLAlchemy Async
-- 数据库：SQLite，Alembic 管理迁移
+- 数据库：SQLite（默认位置 `data/jobpilot.db`），Alembic 管理迁移
 - 页面模板：Jinja2
 - 前端：原生 HTML、CSS、JavaScript
 - 大模型调用：HTTPX，兼容 OpenAI Chat Completions 协议
@@ -417,15 +417,20 @@ Get-ChildItem browser_extension -Recurse -Filter *.js |
 
 #### `270984b` fix: improve web form interactions and resume export
 
-- 改进岗位、简历、智能匹配和投递表单校验与交互。
-- 在简历卡片中增加导出 PDF 入口。
+- 为岗位、简历、智能匹配和投递表单增加自定义校验。
+- 使用 `novalidate` 阻止浏览器原生校验自动聚焦输入框，消除交互按钮触发的闪烁文本光标。
+- 将“新建简历”和“选择简历文件”改为不会自动把焦点送入输入框的交互方式。
+- 使用 `showPicker()` 调用文件选择器，并保留 `click()` 作为兼容回退。
+- 在简历卡片中增加“导出 PDF”入口，支持原始简历和 AI 定制简历。
+- 为投递记录补充简历、岗位必选校验和投递地址格式校验。
 
 #### `85833d7` feat: extract DOCX text from embedded text boxes
 
-- 支持提取 Word 文本框中的简历内容。
+- 支持提取 Word 文本框中的简历内容，解决内容全部位于文本框时提示“未从 DOCX 中提取到有效文本”的问题。
 - 避免 Office 兼容性 `AlternateContent/Fallback` 导致文本重复。
+- 增加 DOCX 文本框提取和兼容性重复内容过滤测试。
 
-### 原有里程碑
+### 原有版本里程碑
 
 - `63ead86`：初始化 FastAPI 项目。
 - `ce3a892`：增加可配置的大模型连接测试。

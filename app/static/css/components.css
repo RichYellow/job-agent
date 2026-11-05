@@ -5,9 +5,11 @@
     justify-content: center;
     padding: 10px 17px;
     border-radius: 10px;
+    caret-color: transparent;
     cursor: pointer;
     font-weight: 700;
     text-decoration: none;
+    user-select: none;
     transition:
         transform 150ms ease,
         box-shadow 150ms ease,

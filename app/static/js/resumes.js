@@ -78,6 +78,9 @@ const resumeImportCard = document.querySelector(
 const resumeFileInput = document.querySelector(
     "#resume-file-input"
 );
+const resumeFileTrigger = document.querySelector(
+    "#resume-file-trigger"
+);
 const resumeFileName = document.querySelector(
     "#resume-file-name"
 );
@@ -1115,6 +1118,14 @@ function createResumeCard(resume) {
                 <div class="resume-actions">
                     ${defaultButton}
 
+                    <a
+                        class="resume-action resume-action-export"
+                        href="/api/resumes/${resume.id}/pdf"
+                        download
+                    >
+                        导出 PDF
+                    </a>
+
                     <button
                         class="resume-action
                                resume-action-edit
@@ -1237,6 +1248,27 @@ async function saveResume(event) {
 
     const resumeId = resumeIdInput.value;
     const isCreating = !resumeId;
+    const resumeName = resumeNameInput.value.trim();
+    const fullName = resumeFullNameInput.value.trim();
+    const email = resumeEmailInput.value.trim();
+
+    if (!resumeName || !fullName) {
+        showResumeMessage(
+            "error",
+            "请填写简历名称和姓名后再保存。"
+        );
+        return;
+    }
+
+    if (email && !resumeEmailInput.validity.valid) {
+        showResumeMessage(
+            "error",
+            "请输入有效的电子邮箱地址。"
+        );
+        return;
+    }
+
+    const payload = buildResumePayload(isCreating);
 
     resumeSubmitButton.disabled = true;
     resumeSubmitButton.textContent = isCreating
@@ -1255,9 +1287,7 @@ async function saveResume(event) {
             headers: {
                 "Content-Type": "application/json",
             },
-            body: JSON.stringify(
-                buildResumePayload(isCreating)
-            ),
+            body: JSON.stringify(payload),
         });
 
         showResumeMessage(
@@ -1623,6 +1653,15 @@ resumeFileInput.addEventListener("change", () => {
     }
 });
 
+resumeFileTrigger.addEventListener("click", () => {
+    if (typeof resumeFileInput.showPicker === "function") {
+        resumeFileInput.showPicker();
+        return;
+    }
+
+    resumeFileInput.click();
+});
+
 resumeImportCard.addEventListener("dragover", (event) => {
     event.preventDefault();
     resumeImportCard.classList.add("dragging");
@@ -1669,8 +1708,6 @@ createResumeButton.addEventListener("click", () => {
         top: 0,
         behavior: "smooth",
     });
-
-    resumeNameInput.focus();
 });
 
 reloadResumesButton.addEventListener(
