@@ -29,17 +29,38 @@
         return requiresScreenshot === true;
     }
 
+    function imageDataUrlToBlob(dataUrl) {
+        const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(
+            String(dataUrl || ""),
+        );
+        if (!match || match[2].length % 4 !== 0) {
+            return null;
+        }
+        try {
+            const binary = atob(match[2]);
+            const bytes = Uint8Array.from(
+                binary,
+                (character) => character.charCodeAt(0),
+            );
+            return new Blob([bytes], {type: match[1].toLowerCase()});
+        } catch (_error) {
+            return null;
+        }
+    }
+
     async function prepareViewportCapture(dataUrl, options = {}) {
         const maxEdge = options.maxEdge || DEFAULT_MAX_EDGE;
         const maxBytes = options.maxBytes || DEFAULT_MAX_BYTES;
-        const fetchImpl = options.fetch || globalThis.fetch;
         const createBitmap = options.createImageBitmap || globalThis.createImageBitmap;
         const Canvas = options.OffscreenCanvas || globalThis.OffscreenCanvas;
-        if (!fetchImpl || !createBitmap || !Canvas) {
+        if (!createBitmap || !Canvas) {
             return null;
         }
 
-        const sourceBlob = await (await fetchImpl(dataUrl)).blob();
+        const sourceBlob = imageDataUrlToBlob(dataUrl);
+        if (!sourceBlob) {
+            return null;
+        }
         const bitmap = await createBitmap(sourceBlob);
         try {
             const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));

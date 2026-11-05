@@ -82,6 +82,53 @@ test("reduces quality within the byte limit then returns null when still too lar
 });
 
 
+test("decodes a Base64 image Data URL without fetch", async () => {
+    const harness = captureHarness({width: 800, height: 600, sizes: [1000]});
+    harness.options.fetch = async () => {
+        throw new Error("CSP blocks fetch(data:)");
+    };
+
+    const result = await prepareViewportCapture(
+        "data:image/png;base64,AA==",
+        harness.options,
+    );
+
+    assert.equal(result.type, "image/jpeg");
+});
+
+
+test("rejects malformed non-image and non-Base64 Data URLs before bitmap creation", async () => {
+    let bitmapCalls = 0;
+    const options = {
+        fetch: async () => ({
+            blob: async () => new Blob(["source"], {type: "image/png"}),
+        }),
+        createImageBitmap: async () => {
+            bitmapCalls += 1;
+            return {width: 1, height: 1, close() {}};
+        },
+        OffscreenCanvas: class {
+            getContext() {
+                return {drawImage() {}};
+            }
+
+            async convertToBlob() {
+                return new Blob(["jpeg"], {type: "image/jpeg"});
+            }
+        },
+    };
+
+    for (const dataUrl of [
+        "data:image/png;base64,%%%",
+        "data:text/plain;base64,QQ==",
+        "data:image/png,raw-pixels",
+    ]) {
+        assert.equal(await prepareViewportCapture(dataUrl, options), null);
+    }
+    assert.equal(bitmapCalls, 0);
+});
+
+
 test("capture and extraction events stay bound to the authorized tab session", () => {
     assert.equal(shouldCaptureEvidence({requiresScreenshot: false}), false);
     assert.equal(shouldCaptureEvidence({requiresScreenshot: true}), true);
