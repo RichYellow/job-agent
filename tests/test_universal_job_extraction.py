@@ -10,6 +10,7 @@ from app.services.universal_job_extraction import (
     extract_deterministic_job,
     extract_universal_job,
     to_browser_snapshot,
+    universal_page_identity,
 )
 
 
@@ -143,6 +144,36 @@ async def test_incomplete_evidence_uses_one_vision_request():
 
 
 @pytest.mark.asyncio
+async def test_missing_optional_evidence_ignores_explanatory_excerpt():
+    payload = valid_model_payload()
+    payload["employment_type"] = None
+    payload["field_evidence"]["employment_type"] = {
+        "confidence": "missing",
+        "evidence_type": "visible_text",
+        "excerpt": "页面未明确说明全职或兼职",
+    }
+    client = FakeClient(
+        vision=json.dumps(payload, ensure_ascii=False)
+    )
+
+    extraction = await extract_universal_job(
+        page_evidence(),
+        b"png",
+        client,
+    )
+
+    assert extraction.employment_type is None
+    assert (
+        extraction.field_evidence["employment_type"].confidence
+        == "missing"
+    )
+    assert (
+        extraction.field_evidence["employment_type"].excerpt
+        is None
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status_code", [400, 404, 415, 422])
 async def test_vision_rejection_falls_back_to_text_once(status_code):
     client = FakeClient(
@@ -155,6 +186,29 @@ async def test_vision_rejection_falls_back_to_text_once(status_code):
     assert extraction.title == "Python 开发工程师"
     assert len(client.vision_calls) == 1
     assert len(client.text_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_invalid_vision_output_falls_back_to_text_once():
+    client = FakeClient(
+        vision='{"title": 123, "company": null}',
+        text=json.dumps(valid_model_payload(), ensure_ascii=False),
+    )
+    trace = {}
+
+    extraction = await extract_universal_job(
+        page_evidence(),
+        b"png",
+        client,
+        trace=trace,
+    )
+
+    assert extraction.title == "Python 开发工程师"
+    assert len(client.vision_calls) == 1
+    assert len(client.text_calls) == 1
+    assert trace["vision_output_invalid"] is True
+    assert trace["used_text_fallback"] is True
+    assert trace.get("used_vision", False) is False
 
 
 @pytest.mark.asyncio
@@ -251,6 +305,29 @@ def test_deterministic_extraction_rejects_unrelated_or_contradictory_posting():
             job_postings=[complete_posting()],
         )
     ) is None
+
+
+def test_page_identity_ignores_dynamic_title_and_secondary_heading():
+    first = page_evidence(
+        page_title="Python 开发工程师 - 招聘",
+        headings=["Python 开发工程师", "职位描述"],
+        visible_text="Python 开发工程师 负责平台研发",
+    )
+    dynamically_loaded = page_evidence(
+        page_title="Python 开发工程师 - 今日活跃",
+        headings=["Python 开发工程师", "竞争力分析"],
+        visible_text="Python 开发工程师 负责平台研发 最新活动",
+    )
+    next_job = page_evidence(
+        page_title="Python 开发工程师 - 今日活跃",
+        headings=["Go 开发工程师", "竞争力分析"],
+        visible_text="Go 开发工程师 负责 Go 服务",
+    )
+
+    assert universal_page_identity(first) == universal_page_identity(
+        dynamically_loaded
+    )
+    assert universal_page_identity(first) != universal_page_identity(next_job)
 
 
 @pytest.mark.asyncio

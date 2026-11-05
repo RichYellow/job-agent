@@ -43,10 +43,8 @@ from app.core.config import get_settings
 from app.repositories.model_config import (
     get_default_model_config,
 )
-from app.services.llm_client import (
-    LLMClientError,
-    OpenAICompatibleClient,
-)
+from app.services.llm_client import LLMClientError
+from app.services.model_client import create_openai_client
 from app.services.resume_file_parser import (
     MAX_RESUME_FILE_SIZE,
     ResumeFileParsingError,
@@ -113,11 +111,7 @@ async def import_resume_file_endpoint(
 
     settings = get_settings()
 
-    client = OpenAICompatibleClient(
-        settings,
-        base_url=model_config.base_url,
-        model=model_config.model_name,
-    )
+    client = create_openai_client(settings, model_config)
 
     try:
         resume_data, _ = await parse_resume_text(
@@ -208,11 +202,7 @@ async def tailor_resume_endpoint(
 
     settings = get_settings()
 
-    client = OpenAICompatibleClient(
-        settings,
-        base_url=model_config.base_url,
-        model=model_config.model_name,
-    )
+    client = create_openai_client(settings, model_config)
 
     try:
         analysis, _ = await tailor_resume(
@@ -364,11 +354,7 @@ async def download_ai_resume_pdf_endpoint(
 
     settings = get_settings()
 
-    client = OpenAICompatibleClient(
-        settings,
-        base_url=model_config.base_url,
-        model=model_config.model_name,
-    )
+    client = create_openai_client(settings, model_config)
 
     try:
         result = await generate_ai_formatted_resume(
@@ -457,11 +443,7 @@ async def download_highlighted_resume_pdf_endpoint(
 
     settings = get_settings()
 
-    client = OpenAICompatibleClient(
-        settings,
-        base_url=model_config.base_url,
-        model=model_config.model_name,
-    )
+    client = create_openai_client(settings, model_config)
 
     try:
         highlight_result, _ = (

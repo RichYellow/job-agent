@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from starlette.websockets import WebSocket
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from app.schemas.browser_extension import (
     AuthorizedTabState,
@@ -137,17 +137,22 @@ class BrowserSessionManager:
             self._active_websocket = websocket
             self._active_connection_id = connection_id
             self._active_token = token
-            self._authorized_tab = None
-            self._last_heartbeat_at = None
-            self._task_page_identities.clear()
+            if old_token != token:
+                self._authorized_tab = None
+                self._last_heartbeat_at = None
+                self._task_page_identities.clear()
             if old_token and old_token != token:
                 self._session_tokens.pop(old_token, None)
 
         if old_websocket is not None and old_websocket is not websocket:
-            await old_websocket.close(
-                code=4001,
-                reason="新的 JobPilot 扩展连接已建立",
-            )
+            try:
+                await old_websocket.close(
+                    code=4001,
+                    reason="新的 JobPilot 扩展连接已建立",
+                )
+            except (RuntimeError, WebSocketDisconnect):
+                # The replaced connection may already be gone.
+                pass
         return connection_id
 
     async def detach_connection(self, connection_id: str) -> bool:
@@ -156,10 +161,6 @@ class BrowserSessionManager:
                 return False
             self._active_websocket = None
             self._active_connection_id = None
-            self._active_token = None
-            self._authorized_tab = None
-            self._last_heartbeat_at = None
-            self._task_page_identities.clear()
             return True
 
     async def register_message_id(self, message_id: str) -> bool:
@@ -179,8 +180,13 @@ class BrowserSessionManager:
 
     async def authorize_tab(self, tab: AuthorizedTabState) -> None:
         async with self._lock:
+            previous = self._authorized_tab
             self._authorized_tab = tab
-            self._task_page_identities.clear()
+            if (
+                previous is None
+                or previous.tab_session_id != tab.tab_session_id
+            ):
+                self._task_page_identities.clear()
 
     async def bind_task_page_identity(
         self,

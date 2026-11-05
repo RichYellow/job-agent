@@ -9,12 +9,14 @@ const automationNodes = {
     save: document.querySelector("#automation-save"),
     message: document.querySelector("#automation-form-message"),
     taskList: document.querySelector("#automation-task-list"),
+    taskPagination: document.querySelector("#automation-task-pagination"),
     eventList: document.querySelector("#automation-event-list"),
     eventBackdrop: document.querySelector("#automation-event-backdrop"),
     refresh: document.querySelector("#automation-refresh"),
     browserStatus: document.querySelector("#browser-connection-status"),
     authorizedTab: document.querySelector("#browser-authorized-tab"),
     pairingCode: document.querySelector("#browser-pairing-code"),
+    copyPairing: document.querySelector("#browser-copy-pairing"),
     createPairing: document.querySelector("#browser-create-pairing"),
     lastHeartbeat: document.querySelector("#browser-last-heartbeat"),
     constraintSave: document.querySelector("#constraint-save"),
@@ -25,6 +27,10 @@ const automationState = {
     resumes: [],
     jobs: [],
     tasks: [],
+    taskPage: 1,
+    taskPageSize: 4,
+    taskTotal: 0,
+    taskTotalPages: 1,
     browser: null,
     constraints: null,
 };
@@ -196,12 +202,59 @@ async function createBrowserPairingCode() {
             {method: "POST"}
         );
         automationNodes.pairingCode.textContent = challenge.code;
+        automationNodes.copyPairing.disabled = false;
         automationNodes.lastHeartbeat.textContent = "配对码 5 分钟内有效，请在 Edge 扩展中输入";
     } catch (error) {
         automationNodes.pairingCode.textContent = "生成失败";
+        automationNodes.copyPairing.disabled = true;
         automationNodes.lastHeartbeat.textContent = error.message;
     } finally {
         automationNodes.createPairing.disabled = false;
+    }
+}
+
+
+async function copyBrowserPairingCode() {
+    const code = automationNodes.pairingCode.textContent.trim();
+    if (!/^\d{6}$/.test(code)) {
+        automationNodes.lastHeartbeat.textContent = "请先生成有效的六位配对码";
+        automationNodes.copyPairing.disabled = true;
+        return;
+    }
+
+    try {
+        let copied = false;
+        if (navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(code);
+                copied = true;
+            } catch {
+                copied = false;
+            }
+        }
+        if (!copied) {
+            const helper = document.createElement("textarea");
+            helper.value = code;
+            helper.setAttribute("readonly", "");
+            helper.style.position = "fixed";
+            helper.style.opacity = "0";
+            document.body.appendChild(helper);
+            helper.select();
+            copied = document.execCommand("copy");
+            helper.remove();
+        }
+        if (!copied) {
+            throw new Error("浏览器未允许复制");
+        }
+        const originalText = automationNodes.copyPairing.textContent;
+        automationNodes.copyPairing.textContent = "已复制";
+        automationNodes.lastHeartbeat.textContent = `配对码 ${code} 已复制`;
+        window.setTimeout(() => {
+            automationNodes.copyPairing.textContent = originalText;
+        }, 1500);
+    } catch (error) {
+        automationNodes.lastHeartbeat.textContent =
+            `复制失败，请手动选择六位配对码：${error.message}`;
     }
 }
 
@@ -249,6 +302,7 @@ function renderAutomationOptions() {
 function renderAutomationTasks() {
     if (!automationState.tasks.length) {
         automationNodes.taskList.innerHTML = '<div class="empty-state"><h3>暂无自动投递任务</h3><p>在左侧保存任务配置后会显示在这里。</p></div>';
+        renderAutomationTaskPagination();
         return;
     }
     automationNodes.taskList.innerHTML = automationState.tasks.map((task) => {
@@ -281,6 +335,57 @@ function renderAutomationTasks() {
             '</article>'
         );
     }).join("");
+    renderAutomationTaskPagination();
+}
+
+function renderAutomationTaskPagination() {
+    if (automationState.taskTotal === 0) {
+        automationNodes.taskPagination.hidden = true;
+        automationNodes.taskPagination.innerHTML = "";
+        return;
+    }
+    const page = automationState.taskPage;
+    const totalPages = automationState.taskTotalPages;
+    automationNodes.taskPagination.hidden = false;
+    automationNodes.taskPagination.innerHTML =
+        '<button class="button button-secondary" type="button" data-task-page="' +
+            (page - 1) + '" ' + (page <= 1 ? "disabled" : "") +
+        '>上一页</button>' +
+        '<span>第 ' + page + ' / ' + totalPages + ' 页 · 共 ' +
+            automationState.taskTotal + ' 条</span>' +
+        '<button class="button button-secondary" type="button" data-task-page="' +
+            (page + 1) + '" ' + (page >= totalPages ? "disabled" : "") +
+        '>下一页</button>';
+}
+
+function applyAutomationTaskPage(taskPage) {
+    automationState.tasks = taskPage.items;
+    automationState.taskPage = taskPage.page;
+    automationState.taskPageSize = taskPage.page_size;
+    automationState.taskTotal = taskPage.total;
+    automationState.taskTotalPages = taskPage.total_pages;
+}
+
+async function loadAutomationTasks(page = automationState.taskPage) {
+    try {
+        const taskPage = await requestAutomationJson(
+            "/api/automation-tasks/page?include_terminal=true" +
+            "&page=" + encodeURIComponent(page) +
+            "&page_size=" + encodeURIComponent(automationState.taskPageSize)
+        );
+        applyAutomationTaskPage(taskPage);
+        if (taskPage.page > taskPage.total_pages) {
+            await loadAutomationTasks(taskPage.total_pages);
+            return;
+        }
+        renderAutomationTasks();
+    } catch (error) {
+        automationNodes.taskList.innerHTML =
+            '<div class="error-state">加载失败：' +
+            escapeAutomationHtml(error.message) +
+            "</div>";
+        automationNodes.taskPagination.hidden = true;
+    }
 }
 
 function closeAutomationEvents() {
@@ -303,11 +408,22 @@ async function loadAutomationData() {
         const results = await Promise.all([
             requestAutomationJson("/api/resumes"),
             requestAutomationJson("/api/jobs"),
-            requestAutomationJson("/api/automation-tasks?include_terminal=true"),
+            requestAutomationJson(
+                "/api/automation-tasks/page?include_terminal=true" +
+                "&page=" + encodeURIComponent(automationState.taskPage) +
+                "&page_size=" + encodeURIComponent(automationState.taskPageSize)
+            ),
         ]);
         automationState.resumes = results[0];
         automationState.jobs = results[1];
-        automationState.tasks = results[2];
+        if (results[2].page > results[2].total_pages) {
+            results[2] = await requestAutomationJson(
+                "/api/automation-tasks/page?include_terminal=true" +
+                "&page=" + encodeURIComponent(results[2].total_pages) +
+                "&page_size=" + encodeURIComponent(automationState.taskPageSize)
+            );
+        }
+        applyAutomationTaskPage(results[2]);
         renderAutomationOptions();
         renderAutomationTasks();
     } catch (error) {
@@ -355,6 +471,7 @@ automationNodes.form.addEventListener("submit", async (event) => {
                 : "半自动任务已就绪，可在任务卡中开始填写。",
             "success"
         );
+        automationState.taskPage = 1;
         await loadAutomationData();
     } catch (error) {
         showAutomationMessage(error.message, "error");
@@ -387,6 +504,19 @@ automationNodes.taskList.addEventListener("click", async (event) => {
     }
 });
 
+automationNodes.taskPagination.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-task-page]");
+    if (!button || button.disabled) {
+        return;
+    }
+    const requestedPage = Number(button.dataset.taskPage);
+    if (!Number.isInteger(requestedPage) || requestedPage < 1) {
+        return;
+    }
+    automationState.taskPage = requestedPage;
+    await loadAutomationTasks(requestedPage);
+});
+
 automationNodes.eventList.addEventListener("click", (event) => {
     if (event.target.closest("[data-close-events]")) {
         closeAutomationEvents();
@@ -405,6 +535,7 @@ document.querySelectorAll('[name="automation-mode"]').forEach((input) => {
     input.addEventListener("change", updateAutomationMode);
 });
 automationNodes.refresh.addEventListener("click", loadAutomationData);
+automationNodes.copyPairing.addEventListener("click", copyBrowserPairingCode);
 automationNodes.createPairing.addEventListener("click", createBrowserPairingCode);
 automationNodes.constraintSave.addEventListener("click", saveAutomationPreference);
 

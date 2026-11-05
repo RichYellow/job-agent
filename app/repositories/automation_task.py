@@ -60,6 +60,40 @@ async def get_active_task_for_target(
     return result.scalar_one_or_none()
 
 
+async def supersede_active_tasks_for_target(
+    session: AsyncSession,
+    *,
+    resume_id: int,
+    job_id: int,
+    mode: str,
+    replacement_task_id: int,
+) -> list[int]:
+    """Cancel older active tasks when a new task resolves the same job."""
+
+    result = await session.execute(
+        select(ApplicationTask).where(
+            ApplicationTask.resume_id == resume_id,
+            ApplicationTask.job_id == job_id,
+            ApplicationTask.mode == mode,
+            ApplicationTask.status.in_(ACTIVE_TASK_STATUSES),
+            ApplicationTask.id != replacement_task_id,
+        )
+    )
+    superseded_ids: list[int] = []
+    for existing in result.scalars().all():
+        await transition_automation_task(
+            session=session,
+            task=existing,
+            new_status="cancelled",
+            current_step="superseded",
+            waiting_reason=None,
+            error_code=None,
+            message="该岗位已由新的分析任务接续",
+        )
+        superseded_ids.append(existing.id)
+    return superseded_ids
+
+
 async def create_automation_task(
     session: AsyncSession,
     mode: str,
@@ -139,6 +173,36 @@ async def list_automation_tasks(
         statement.order_by(ApplicationTask.updated_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def list_automation_tasks_page(
+    session: AsyncSession,
+    *,
+    include_terminal: bool,
+    page: int,
+    page_size: int,
+) -> tuple[list[ApplicationTask], int]:
+    filters = []
+    if not include_terminal:
+        filters.append(ApplicationTask.status.in_(ACTIVE_TASK_STATUSES))
+
+    count_statement = select(func.count()).select_from(ApplicationTask)
+    statement = select(ApplicationTask)
+    if filters:
+        count_statement = count_statement.where(*filters)
+        statement = statement.where(*filters)
+
+    total = int((await session.scalar(count_statement)) or 0)
+    result = await session.execute(
+        statement
+        .order_by(
+            ApplicationTask.updated_at.desc(),
+            ApplicationTask.id.desc(),
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return list(result.scalars().all()), total
 
 
 def redact_event_metadata(value):

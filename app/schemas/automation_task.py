@@ -200,6 +200,14 @@ class AutomationTaskResponse(BaseModel):
     updated_at: datetime
 
 
+class AutomationTaskPage(BaseModel):
+    items: list[AutomationTaskResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
 class AutomationTaskEventResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

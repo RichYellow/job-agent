@@ -26,6 +26,7 @@ async def test_automation_center_exposes_modes_and_controls():
         'id="browser-connection-status"',
         'id="browser-authorized-tab"',
         'id="browser-pairing-code"',
+        'id="browser-copy-pairing"',
         'id="browser-create-pairing"',
         'data-task-action="start"',
         'id="automation-constraints"',
@@ -33,6 +34,7 @@ async def test_automation_center_exposes_modes_and_controls():
         'id="constraint-education"',
         'id="constraint-match-threshold"',
         'id="constraint-save"',
+        'id="automation-task-pagination"',
     ):
         assert marker in response.text
     assert response.text.index('id="automation-constraints"') < response.text.index(

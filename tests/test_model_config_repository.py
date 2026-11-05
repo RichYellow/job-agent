@@ -7,8 +7,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database.base import Base
 from app.database.models.model_config import ModelConfig
 from app.repositories.model_config import (
+    ModelConfigValidationError,
+    activate_model_config,
+    create_model_config,
+    delete_model_config,
     get_default_model_config,
     is_screenshot_upload_allowed,
+    list_model_configs,
     save_default_model_config,
     update_default_model_config,
 )
@@ -172,3 +177,74 @@ async def test_settings_origin_change_clears_existing_consent(database_session):
     assert config.screenshot_consent_origin is None
     assert config.screenshot_consent_version is None
     assert is_screenshot_upload_allowed(config) is False
+
+
+async def test_multiple_model_configs_support_active_switching(
+    database_session,
+):
+    first = await create_model_config(
+        database_session,
+        name="Model A",
+        base_url="https://a.example.com/v1",
+        model_name="model-a",
+        api_key_env_name="TEST_MODEL_KEY_A",
+        timeout_seconds=120,
+    )
+    second = await create_model_config(
+        database_session,
+        name="Model B",
+        base_url="https://b.example.com/v1",
+        model_name="model-b",
+        api_key_env_name="TEST_MODEL_KEY_B",
+        timeout_seconds=180,
+    )
+
+    assert first.is_active is True
+    assert second.is_active is False
+    assert first.timeout_seconds == 120
+    assert second.timeout_seconds == 180
+
+    activated = await activate_model_config(database_session, second.id)
+    assert activated.is_active is True
+
+    configs = await list_model_configs(database_session)
+    assert [config.name for config in configs] == ["Model B", "Model A"]
+    assert (await get_default_model_config(database_session)).id == second.id
+
+    deleted_env = await delete_model_config(database_session, second.id)
+    assert deleted_env == "TEST_MODEL_KEY_B"
+    remaining = await get_default_model_config(database_session)
+    assert remaining is not None
+    assert remaining.id == first.id
+    assert remaining.is_active is True
+
+
+async def test_cannot_delete_last_model_config(database_session):
+    config = await create_model_config(
+        database_session,
+        name="Only Model",
+        base_url="https://only.example.com/v1",
+        model_name="only-model",
+        api_key_env_name="TEST_MODEL_KEY_ONLY",
+    )
+
+    with pytest.raises(ModelConfigValidationError, match="至少保留"):
+        await delete_model_config(database_session, config.id)
+
+
+async def test_seed_does_not_replace_existing_active_model(database_session):
+    active = await create_model_config(
+        database_session,
+        name="Custom Active",
+        base_url="https://custom.example.com/v1",
+        model_name="custom-model",
+        api_key_env_name="TEST_MODEL_KEY_CUSTOM",
+    )
+
+    default = await save_default_model_config(
+        database_session,
+        make_settings(),
+    )
+
+    assert default.is_active is False
+    assert (await get_default_model_config(database_session)).id == active.id

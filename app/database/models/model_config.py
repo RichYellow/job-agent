@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -49,6 +49,12 @@ class ModelConfig(Base):
         nullable=False,
         default="LLM_API_KEY",
     )# api_key_env_name	API Key所在的环境变量名
+
+    timeout_seconds: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+        default=60.0,
+    )
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,

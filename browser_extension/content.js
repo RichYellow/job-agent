@@ -165,12 +165,15 @@
                 window.location.href,
             );
             const pageIdentity = collector.pageIdentity(evidence);
-            trackUniversalPage(
-                envelope.task_id,
-                envelope.tab_session_id,
-                collector,
-                pageIdentity,
-            );
+            const operationAdapter = selectedAdapter();
+            if (operationAdapter?.key !== "boss") {
+                trackUniversalPage(
+                    envelope.task_id,
+                    envelope.tab_session_id,
+                    collector,
+                    pageIdentity,
+                );
+            }
             await requestJobExtraction(envelope, collector, evidence);
             return;
         }
@@ -299,6 +302,10 @@
     }
 
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.type === "jobpilot_ping") {
+        sendResponse({ok: true});
+        return false;
+    }
         if (message.type === "jobpilot_verify_identity") {
             const collector = selectedCollector();
             if (!collector) {
@@ -323,6 +330,7 @@
             .catch((error) => {
                 emit("task_error", message.envelope.task_id, {
                     code: error.code || "content_script_error",
+                    message: error.message || null,
                 }).catch(() => undefined);
                 sendResponse({ok: false, error: error.message});
             });

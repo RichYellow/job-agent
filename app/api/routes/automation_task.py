@@ -8,6 +8,7 @@ from app.repositories.automation_task import (
     create_automation_task,
     get_automation_task_by_id,
     list_automation_tasks,
+    list_automation_tasks_page,
     list_automation_task_events,
     transition_automation_task,
 )
@@ -17,6 +18,7 @@ from app.schemas.automation_task import (
     AutomationTaskAction,
     AutomationTaskCreate,
     AutomationTaskEventResponse,
+    AutomationTaskPage,
     AutomationTaskResponse,
 )
 from app.api.routes.browser_extension import get_browser_session_manager
@@ -112,6 +114,35 @@ async def list_automation_tasks_endpoint(
         AutomationTaskResponse.model_validate(task)
         for task in tasks
     ]
+
+
+@router.get(
+    "/api/automation-tasks/page",
+    response_model=AutomationTaskPage,
+)
+async def list_automation_tasks_page_endpoint(
+    include_terminal: bool = Query(default=False),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=50),
+    session: AsyncSession = Depends(get_db),
+) -> AutomationTaskPage:
+    tasks, total = await list_automation_tasks_page(
+        session,
+        include_terminal=include_terminal,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    return AutomationTaskPage(
+        items=[
+            AutomationTaskResponse.model_validate(task)
+            for task in tasks
+        ],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
 
 
 @router.get(

@@ -67,15 +67,17 @@ def test_browser_job_snapshot_cleans_control_characters():
 def test_source_url_normalization_ignores_query_parameter_order():
     first = normalize_source_url(
         "https://www.zhipin.com/job_detail/abc123.html"
-        "?securityId=token&ka=personal_added_job"
+        "?securityId=first&ka=personal_added_job&_security_check=1"
     )
     second = normalize_source_url(
         "https://www.zhipin.com/job_detail/abc123.html"
-        "?ka=personal_added_job&securityId=token"
+        "?ka=personal_added_job&securityId=second&_security_check=2"
     )
 
     assert first == second
-    assert first.endswith("?ka=personal_added_job&securityId=token")
+    assert first.endswith("?ka=personal_added_job")
+    assert "securityId" not in first
+    assert "_security_check" not in first
 
 
 @pytest.fixture

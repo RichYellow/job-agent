@@ -18,6 +18,7 @@
     ]);
     const TRACKING_PARAMETERS = new Set([
         "fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid",
+        "securityid", "_security_check",
     ]);
 
     function cleanText(value, maxLength = MAX_VISIBLE_TEXT) {
@@ -292,14 +293,16 @@
             ),
         }));
         const stableHeadings = stableIdentityHeadings(evidence?.headings);
-        const hasSpecificHeading = stableHeadings.some(
+        const primaryHeading = stableHeadings.find(
             (heading) => !GENERIC_JOB_HEADINGS.has(heading),
-        );
+        ) || "";
         const identityInput = JSON.stringify({
             url: evidence?.source_url || "",
-            page_title: cleanText(evidence?.page_title, 500),
-            headings: stableHeadings,
-            visible_core: postingCore.length || hasSpecificHeading
+            page_title: postingCore.length || primaryHeading
+                ? ""
+                : cleanText(evidence?.page_title, 500),
+            primary_heading: primaryHeading,
+            visible_core: postingCore.length || primaryHeading
                 ? ""
                 : stableIdentityText(evidence?.visible_text),
             postings: postingCore,

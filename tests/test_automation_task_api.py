@@ -215,6 +215,57 @@ async def test_rejects_duplicate_active_task(
     assert duplicate.status_code == 409
 
 
+async def test_automation_tasks_support_server_side_pagination(
+    automation_task_client,
+):
+    client, _, _ = automation_task_client
+    created_ids = []
+    for index in range(7):
+        response = await client.post(
+            "/api/automation-tasks",
+            json={
+                "mode": "semi_auto",
+                "resume_id": 1,
+                "target_url": f"https://careers.example.com/jobs/{index}",
+                "collector_key": "universal",
+            },
+        )
+        assert response.status_code == 201
+        created_ids.append(response.json()["id"])
+
+    response = await client.get(
+        "/api/automation-tasks/page",
+        params={
+            "include_terminal": "true",
+            "page": 2,
+            "page_size": 3,
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 7
+    assert payload["page"] == 2
+    assert payload["page_size"] == 3
+    assert payload["total_pages"] == 3
+    assert len(payload["items"]) == 3
+    assert [item["id"] for item in payload["items"]] == list(
+        reversed(created_ids[1:4])
+    )
+
+
+async def test_automation_task_pagination_validates_page_size(
+    automation_task_client,
+):
+    client, _, _ = automation_task_client
+    response = await client.get(
+        "/api/automation-tasks/page",
+        params={"page": 1, "page_size": 51},
+    )
+
+    assert response.status_code == 422
+
+
 async def test_automation_task_missing_resources(
     automation_task_client,
 ):

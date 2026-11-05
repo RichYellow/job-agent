@@ -429,6 +429,101 @@ async def test_universal_task_collects_then_analyzes_without_operation_adapter(
             )
 
 
+async def test_new_universal_task_supersedes_active_task_for_same_job(
+    automation_context,
+):
+    session_factory, _ = automation_context
+    manager = BrowserSessionManager()
+    await connect_mock_tab(
+        manager,
+        FakeWebSocket(),
+        url=UNIVERSAL_URL,
+        collector_key="universal",
+        adapter_key=None,
+    )
+
+    async with session_factory() as session:
+        first = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={"match_threshold": 70},
+            max_submissions=None,
+        )
+        first = await start_semi_auto_task(session, first, manager)
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="first-universal-collected",
+                message_type="job_page_collected",
+                task_id=first.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc),
+                payload={
+                    "page_identity": "universal:1234abcd",
+                    "extraction_response": universal_response(),
+                },
+            ),
+            manager,
+            model_client=QueueClient(
+                '{"score":80,"recommendation":"match","summary":"匹配",'
+                '"strengths":["Python"],"gaps":[],"suggestions":[]}',
+                "您好，希望进一步交流。",
+            ),
+        )
+        await session.refresh(first)
+        assert first.status == "waiting_user"
+        assert first.job_id is not None
+
+        replacement = await create_automation_task(
+            session=session,
+            mode="semi_auto",
+            resume_id=1,
+            job_id=None,
+            target_url=UNIVERSAL_URL,
+            collector_key="universal",
+            adapter_key=None,
+            constraints_json={"match_threshold": 70},
+            max_submissions=None,
+        )
+        replacement = await start_semi_auto_task(
+            session,
+            replacement,
+            manager,
+        )
+        await handle_browser_event(
+            session,
+            ProtocolEnvelope(
+                message_id="replacement-universal-collected",
+                message_type="job_page_collected",
+                task_id=replacement.id,
+                tab_session_id="tab-session-1",
+                timestamp=datetime(2026, 11, 4, 1, tzinfo=timezone.utc),
+                payload={
+                    "page_identity": "universal:1234abcd",
+                    "extraction_response": universal_response(),
+                },
+            ),
+            manager,
+            model_client=QueueClient(
+                '{"score":80,"recommendation":"match","summary":"匹配",'
+                '"strengths":["Python"],"gaps":[],"suggestions":[]}',
+                "您好，希望进一步交流。",
+            ),
+        )
+
+        await session.refresh(replacement)
+        first = await get_automation_task_by_id(session, first.id)
+        assert replacement.status == "waiting_user"
+        assert replacement.job_id == first.job_id
+        assert first.status == "cancelled"
+        assert first.current_step == "superseded"
+
+
 @pytest.mark.parametrize("missing_hard_field", [False, True])
 async def test_universal_low_confidence_or_required_missing_field_needs_confirmation(
     automation_context,

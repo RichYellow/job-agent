@@ -14,6 +14,8 @@ TRACKING_QUERY_KEYS = {
     "spm",
     "track",
     "tracking",
+    "securityid",
+    "_security_check",
 }
 
 

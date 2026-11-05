@@ -10,6 +10,7 @@ const API_BASE = "http://127.0.0.1:8000";
 const WS_BASE = "ws://127.0.0.1:8000";
 const HEARTBEAT_INTERVAL_MS = 20_000;
 const MAX_RECONNECT_ATTEMPTS = 5;
+const AUTHORIZED_TAB_STORAGE_KEY = "jobpilotAuthorizedTab";
 
 let sessionToken = null;
 let socket = null;
@@ -49,7 +50,10 @@ function selectionForUrl(url) {
 function normalizedPageUrl(url) {
     const parsed = new URL(url);
     parsed.hash = "";
-    const tracking = new Set(["fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid"]);
+    const tracking = new Set([
+        "fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid",
+        "securityid", "_security_check",
+    ]);
     for (const key of [...parsed.searchParams.keys()]) {
         const normalized = key.toLowerCase();
         if (normalized.startsWith("utm_") || tracking.has(normalized)) {
@@ -120,6 +124,9 @@ async function handleServerCommand(envelope) {
         tabSessionId = null;
         authorizedCollectorKey = null;
         authorizedAdapterKey = null;
+        await chrome.storage.session.remove(
+            AUTHORIZED_TAB_STORAGE_KEY,
+        ).catch(() => undefined);
         return;
     }
     if (
@@ -187,6 +194,11 @@ async function pair(code) {
     const previousSocket = socket;
     sessionToken = payload.token;
     await chrome.storage.session.set({jobpilotSessionToken: sessionToken});
+    await chrome.storage.session.remove(AUTHORIZED_TAB_STORAGE_KEY);
+    authorizedTabId = null;
+    tabSessionId = null;
+    authorizedCollectorKey = null;
+    authorizedAdapterKey = null;
     reconnectAttempts = 0;
     if (previousSocket) {
         socket = null;
@@ -221,6 +233,14 @@ async function authorizeCurrentTab() {
     tabSessionId = crypto.randomUUID();
     authorizedCollectorKey = selection.collectorKey;
     authorizedAdapterKey = selection.adapterKey;
+    await chrome.storage.session.set({
+        [AUTHORIZED_TAB_STORAGE_KEY]: {
+            tabId: authorizedTabId,
+            tabSessionId,
+            collectorKey: authorizedCollectorKey,
+            adapterKey: authorizedAdapterKey,
+        },
+    });
     await chrome.sidePanel.setOptions({
         tabId: tab.id,
         path: "sidepanel.html",
@@ -248,19 +268,53 @@ async function uploadJobEvidence(message, sender) {
     const tab = await chrome.tabs.get(authorizedTabId);
     const [activeTab] = await chrome.tabs.query({active: true, currentWindow: true});
     if (
-        activeTab?.id !== authorizedTabId ||
-        normalizedPageUrl(tab.url) !== normalizedPageUrl(message.evidence.source_url)
+        normalizedPageUrl(tab.url) !==
+        normalizedPageUrl(message.evidence.source_url)
     ) {
         throw new Error("授权标签页已变化");
     }
+    const authorizedTabIsActive = activeTab?.id === authorizedTabId;
 
     let screenshotBlob = null;
+    let screenshotSkippedReason = null;
     const needsScreenshot = JobPilotUniversalCollector.requiresScreenshot(
         message.evidence,
     );
-    if (JobPilotViewportCapture.shouldCaptureEvidence({requiresScreenshot: needsScreenshot})) {
-        const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {format: "png"});
-        screenshotBlob = await JobPilotViewportCapture.prepareViewportCapture(dataUrl);
+    let screenshotAllowed = false;
+    try {
+        const configResponse = await fetch(`${API_BASE}/api/model-config`);
+        if (configResponse.ok) {
+            const config = await configResponse.json();
+            screenshotAllowed = config.allow_page_screenshots === true;
+        }
+    } catch (_error) {
+        screenshotAllowed = false;
+    }
+    if (
+        JobPilotViewportCapture.shouldCaptureEvidence({
+            requiresScreenshot: needsScreenshot,
+        })
+    ) {
+        if (!screenshotAllowed) {
+            screenshotSkippedReason = "screenshot_not_authorized";
+        } else if (!authorizedTabIsActive) {
+            screenshotSkippedReason = "tab_inactive";
+        } else {
+            try {
+                const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
+                    format: "png",
+                });
+                screenshotBlob =
+                    await JobPilotViewportCapture.prepareViewportCapture(dataUrl);
+                if (!screenshotBlob) {
+                    screenshotSkippedReason = "screenshot_preparation_failed";
+                }
+            } catch (_error) {
+                // A visible screenshot is an optional fallback. Keep the text
+                // evidence usable when the active tab cannot be captured.
+                screenshotSkippedReason = "screenshot_capture_failed";
+            }
+        }
     }
 
     const body = new FormData();
@@ -296,7 +350,7 @@ async function uploadJobEvidence(message, sender) {
     }
 
     const currentTab = await chrome.tabs.get(authorizedTabId).catch(() => null);
-    const identity = currentTab
+    const identity = currentTab && authorizedAdapterKey !== "boss"
         ? await chrome.tabs.sendMessage(authorizedTabId, {
             type: "jobpilot_verify_identity",
             pageIdentity: message.pageIdentity,
@@ -305,8 +359,10 @@ async function uploadJobEvidence(message, sender) {
     if (
         !currentTab ||
         normalizedPageUrl(currentTab.url) !== normalizedPageUrl(message.evidence.source_url) ||
-        !identity?.ok ||
-        !identity.matches
+        (
+            authorizedAdapterKey !== "boss" &&
+            (!identity?.ok || !identity.matches)
+        )
     ) {
         sendEnvelope("page_changed", message.taskId, {
             page_identity: identity?.pageIdentity || null,
@@ -317,6 +373,7 @@ async function uploadJobEvidence(message, sender) {
     sendEnvelope("job_page_collected", message.taskId, {
         page_identity: message.pageIdentity,
         extraction_response: payload,
+        screenshot_skipped_reason: screenshotSkippedReason,
     });
 }
 
@@ -459,11 +516,54 @@ chrome.tabs.onRemoved.addListener((tabId) => {
         tabSessionId = null;
         authorizedCollectorKey = null;
         authorizedAdapterKey = null;
+        chrome.storage.session.remove(AUTHORIZED_TAB_STORAGE_KEY).catch(
+            () => undefined,
+        );
     }
 });
 
 
-chrome.storage.session.get("jobpilotSessionToken").then((stored) => {
+async function restoreExtensionState() {
+    const stored = await chrome.storage.session.get([
+        "jobpilotSessionToken",
+        AUTHORIZED_TAB_STORAGE_KEY,
+    ]);
     sessionToken = stored.jobpilotSessionToken || null;
+    const savedTab = stored[AUTHORIZED_TAB_STORAGE_KEY];
+    if (
+        savedTab &&
+        Number.isInteger(savedTab.tabId) &&
+        typeof savedTab.tabSessionId === "string" &&
+        typeof savedTab.collectorKey === "string"
+    ) {
+        const tab = await chrome.tabs.get(savedTab.tabId).catch(() => null);
+        const selection = tab ? selectionForUrl(tab.url) : null;
+        const ping = tab
+            ? await chrome.tabs.sendMessage(tab.id, {
+                type: "jobpilot_ping",
+            }).catch(() => null)
+            : null;
+        if (
+            selection &&
+            selection.collectorKey === savedTab.collectorKey &&
+            selection.adapterKey === savedTab.adapterKey &&
+            ping?.ok === true
+        ) {
+            authorizedTabId = savedTab.tabId;
+            tabSessionId = savedTab.tabSessionId;
+            authorizedCollectorKey = savedTab.collectorKey;
+            authorizedAdapterKey = savedTab.adapterKey;
+        } else {
+            await chrome.storage.session.remove(
+                AUTHORIZED_TAB_STORAGE_KEY,
+            );
+        }
+    }
+    connectSocket();
+}
+
+
+restoreExtensionState().catch(() => {
+    sessionToken = null;
     connectSocket();
 });

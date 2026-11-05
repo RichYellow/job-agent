@@ -7,8 +7,8 @@ from app.repositories.model_config import get_default_model_config
 from app.schemas.llm import LLMTestRequest, LLMTestResponse
 from app.services.llm_client import (
     LLMClientError,
-    OpenAICompatibleClient,
 )
+from app.services.model_client import create_openai_client
 
 
 router = APIRouter(
@@ -37,11 +37,7 @@ async def test_llm_connection(
 
     settings = get_settings()
 
-    client = OpenAICompatibleClient(
-        settings,
-        base_url=model_config.base_url,
-        model=model_config.model_name,
-    )
+    client = create_openai_client(settings, model_config)
 
     try:
         reply = await client.generate(request.message)

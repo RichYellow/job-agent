@@ -86,6 +86,12 @@
     text-align: center;
 }
 
+.browser-pairing-actions {
+    display: flex;
+    flex: none;
+    gap: 8px;
+}
+
 .automation-grid {
     display: grid;
     grid-template-columns: minmax(360px, 0.9fr) minmax(420px, 1.1fr);
@@ -96,6 +102,14 @@
 .automation-config-panel,
 .automation-task-panel {
     padding: 22px;
+}
+
+.automation-task-panel {
+    align-self: stretch;
+}
+
+.automation-task-panel .panel-header-row {
+    margin-bottom: 24px;
 }
 
 .automation-mode-picker {
@@ -232,6 +246,28 @@
     justify-content: flex-end;
 }
 
+.automation-task-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+    color: #667085;
+    font-size: 13px;
+}
+
+.automation-task-pagination[hidden] {
+    display: none;
+}
+
+.automation-task-pagination .button {
+    min-width: 82px;
+}
+
+.automation-task-pagination span {
+    text-align: center;
+}
+
 .automation-event-list {
     position: fixed;
     z-index: 1101;
@@ -285,6 +321,10 @@
         flex-direction: column;
     }
 
+    .automation-task-pagination {
+        flex-wrap: wrap;
+    }
+
     .automation-mode-picker,
     .automation-constraint-grid,
     .automation-task-meta {
@@ -300,5 +340,13 @@
     .browser-pairing-row {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .browser-pairing-actions {
+        flex-direction: column;
+    }
+
+    .browser-pairing-actions .button {
+        width: 100%;
     }
 }

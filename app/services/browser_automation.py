@@ -15,6 +15,7 @@ from app.repositories.answer_profile import list_answer_profiles
 from app.repositories.automation_task import (
     append_automation_task_event,
     get_automation_task_by_id,
+    supersede_active_tasks_for_target,
     transition_automation_task,
 )
 from app.core.config import get_settings
@@ -54,6 +55,7 @@ from app.services.current_job_analysis import (
     generate_application_message,
 )
 from app.services.llm_client import LLMClientError, OpenAICompatibleClient
+from app.services.model_client import create_openai_client
 from app.services.universal_job_extraction import to_browser_snapshot
 
 
@@ -302,11 +304,7 @@ async def create_current_job_model_client(
     model_config = await get_default_model_config(session)
     if model_config is None:
         raise BrowserAutomationError("默认模型配置不存在")
-    return OpenAICompatibleClient(
-        get_settings(),
-        base_url=model_config.base_url,
-        model=model_config.model_name,
-    )
+    return create_openai_client(get_settings(), model_config)
 
 
 async def generate_message_for_task(
@@ -559,6 +557,13 @@ async def confirm_universal_job_for_task(
             job_title_snapshot=job.title,
             job_company_snapshot=job.company,
         )
+    await supersede_active_tasks_for_target(
+        session,
+        resume_id=task.resume_id,
+        job_id=job.id,
+        mode=task.mode,
+        replacement_task_id=task.id,
+    )
     task.job_id = job.id
     task.draft_payload_json = {
         "tab_session_id": draft.get("tab_session_id"),
@@ -1075,6 +1080,13 @@ async def handle_browser_event(
                 job_title_snapshot=job.title,
                 job_company_snapshot=job.company,
             )
+        await supersede_active_tasks_for_target(
+            session,
+            resume_id=task.resume_id,
+            job_id=job.id,
+            mode=task.mode,
+            replacement_task_id=task.id,
+        )
         task.job_id = job.id
         task.draft_payload_json = {
             "tab_session_id": envelope.tab_session_id,
@@ -1235,6 +1247,13 @@ async def handle_browser_event(
                 job_title_snapshot=job.title,
                 job_company_snapshot=job.company,
             )
+        await supersede_active_tasks_for_target(
+            session,
+            resume_id=task.resume_id,
+            job_id=job.id,
+            mode=task.mode,
+            replacement_task_id=task.id,
+        )
         task.job_id = job.id
         task.draft_payload_json = {
             "tab_session_id": envelope.tab_session_id,

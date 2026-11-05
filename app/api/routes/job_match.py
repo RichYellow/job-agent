@@ -26,10 +26,8 @@ from app.services.job_matcher import (
     JobMatchingError,
     analyze_job_match,
 )
-from app.services.llm_client import (
-    LLMClientError,
-    OpenAICompatibleClient,
-)
+from app.services.llm_client import LLMClientError
+from app.services.model_client import create_openai_client
 
 
 router = APIRouter(
@@ -80,11 +78,7 @@ async def analyze_job_match_endpoint(
 
     settings = get_settings()
 
-    client = OpenAICompatibleClient(
-        settings,
-        base_url=model_config.base_url,
-        model=model_config.model_name,
-    )
+    client = create_openai_client(settings, model_config)
 
     try:
         analysis, raw_response = await analyze_job_match(

@@ -149,7 +149,7 @@ test("identity changes for SPA job headings but ignores timers ads and tracking"
             headings: ["Python 开发工程师", "示例科技"],
             elements: [new FakeElement("广告倒计时 10 秒")],
         }),
-        "https://careers.example.com/jobs/123?utm_source=a&ref=home",
+        "https://careers.example.com/jobs/123?utm_source=a&ref=home&securityId=first&_security_check=1",
     );
     const timerChanged = JobPilotUniversalCollector.collect(
         new FakeDocument({
@@ -157,7 +157,7 @@ test("identity changes for SPA job headings but ignores timers ads and tracking"
             headings: ["Python 开发工程师", "示例科技"],
             elements: [new FakeElement("广告倒计时 9 秒")],
         }),
-        "https://careers.example.com/jobs/123?utm_source=b&ref=home",
+        "https://careers.example.com/jobs/123?utm_source=b&ref=home&securityId=second&_security_check=2",
     );
     const nextJob = JobPilotUniversalCollector.collect(
         new FakeDocument({
@@ -176,6 +176,43 @@ test("identity changes for SPA job headings but ignores timers ads and tracking"
         JobPilotUniversalCollector.pageIdentity(nextJob),
     );
     assert.equal(JobPilotUniversalCollector.requiresScreenshot(first), true);
+});
+
+
+test("identity ignores dynamic page titles and secondary headings", () => {
+    const first = JobPilotUniversalCollector.collect(
+        new FakeDocument({
+            title: "Python 开发工程师 - 招聘",
+            headings: ["Python 开发工程师", "职位描述"],
+            elements: [new FakeElement("负责平台研发")],
+        }),
+        "https://careers.example.com/jobs/123",
+    );
+    const dynamicallyLoaded = JobPilotUniversalCollector.collect(
+        new FakeDocument({
+            title: "Python 开发工程师 - 今日活跃",
+            headings: ["Python 开发工程师", "竞争力分析"],
+            elements: [new FakeElement("负责平台研发 最新活动")],
+        }),
+        "https://careers.example.com/jobs/123",
+    );
+    const nextJob = JobPilotUniversalCollector.collect(
+        new FakeDocument({
+            title: "Python 开发工程师 - 今日活跃",
+            headings: ["Go 开发工程师", "竞争力分析"],
+            elements: [new FakeElement("负责 Go 服务")],
+        }),
+        "https://careers.example.com/jobs/123",
+    );
+
+    assert.equal(
+        JobPilotUniversalCollector.pageIdentity(first),
+        JobPilotUniversalCollector.pageIdentity(dynamicallyLoaded),
+    );
+    assert.notEqual(
+        JobPilotUniversalCollector.pageIdentity(first),
+        JobPilotUniversalCollector.pageIdentity(nextJob),
+    );
 });
 
 

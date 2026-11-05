@@ -1,11 +1,12 @@
 .model-settings-page {
     display: grid;
-    max-width: 760px;
+    max-width: 980px;
     gap: 18px;
 }
 
 .model-settings-header,
 .model-settings-form,
+.model-config-list-panel,
 .model-test-result {
     padding: 24px;
     border: 1px solid #e4e7ec;
@@ -13,18 +14,134 @@
     background: #ffffff;
 }
 
+.model-settings-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+}
+
 .model-settings-header h2 {
     margin: 10px 0 8px;
 }
 
 .model-settings-header p,
-.model-settings-form small {
+.model-settings-form small,
+.model-config-list-panel p,
+.model-form-heading p {
     color: #667085;
+}
+
+.model-config-list {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.model-config-card {
+    display: grid;
+    gap: 14px;
+    padding: 17px;
+    border: 1px solid #e4e7ec;
+    border-radius: 14px;
+    background: #fbfcfe;
+}
+
+.model-config-card.is-active {
+    border-color: #9cb4f5;
+    background: #f5f8ff;
+    box-shadow: inset 4px 0 0 #4169e1;
+}
+
+.model-config-card-heading,
+.model-config-card-title,
+.model-config-card-actions {
+    display: flex;
+    align-items: center;
+}
+
+.model-config-card-heading {
+    justify-content: space-between;
+    gap: 18px;
+}
+
+.model-config-card-heading > div {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+}
+
+.model-config-card-title {
+    gap: 9px;
+}
+
+.model-config-card-title strong {
+    color: #1d2939;
+    font-size: 16px;
+}
+
+.model-config-card-heading p {
+    margin: 0;
+    color: #344054;
+    font-weight: 700;
+}
+
+.model-config-card-heading > div > span {
+    overflow: hidden;
+    color: #98a2b3;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.model-active-badge,
+.model-config-health {
+    flex: none;
+    padding: 5px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.model-active-badge {
+    color: #315bc7;
+    background: #e9efff;
+}
+
+.model-config-health.configured {
+    color: #067647;
+    background: #ecfdf3;
+}
+
+.model-config-health.incomplete {
+    color: #b54708;
+    background: #fffaeb;
+}
+
+.model-config-card-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.model-config-card-actions .button-danger {
+    border: 1px solid #f4b8b3;
+    color: #b42318;
+    background: #fff5f4;
 }
 
 .model-settings-form {
     display: grid;
     gap: 17px;
+}
+
+.model-form-heading h3 {
+    margin: 8px 0 5px;
+}
+
+.model-form-heading p {
+    margin: 0;
+    font-size: 13px;
 }
 
 .model-config-status {
@@ -57,4 +174,32 @@
 .model-test-result.error {
     color: #b42318;
     background: #fef3f2;
+}
+
+@media (max-width: 700px) {
+    .model-settings-heading,
+    .model-config-card-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .model-settings-heading .button {
+        width: 100%;
+    }
+
+    .model-config-card-actions {
+        justify-content: stretch;
+    }
+
+    .model-config-card-actions .button {
+        flex: 1 1 120px;
+    }
+
+    .model-settings-actions {
+        flex-direction: column;
+    }
+
+    .model-settings-actions .button {
+        width: 100%;
+    }
 }

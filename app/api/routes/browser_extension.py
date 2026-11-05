@@ -131,7 +131,16 @@ def require_loopback_request(request: Request) -> None:
 
 def _normalized_page_url(url: str) -> tuple[str, str, str, str]:
     parsed = urlsplit(url)
-    tracking = {"fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid"}
+    tracking = {
+        "fbclid",
+        "gclid",
+        "msclkid",
+        "yclid",
+        "mc_cid",
+        "mc_eid",
+        "securityid",
+        "_security_check",
+    }
     query_parts = [
         item
         for item in parsed.query.split("&")

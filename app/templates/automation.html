@@ -2,7 +2,7 @@
 
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', path='css/settings.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}?v=20261105-events-dialog">
+<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}?v=20261105-pairing-copy-fallback">
 {% endblock %}
 
 {% block content %}
@@ -23,7 +23,10 @@
             </div>
             <div class="browser-pairing-row">
                 <code id="browser-pairing-code" aria-live="polite">未生成配对码</code>
-                <button id="browser-create-pairing" class="button button-secondary" type="button">生成配对码</button>
+                <div class="browser-pairing-actions">
+                    <button id="browser-copy-pairing" class="button button-secondary" type="button" disabled>复制</button>
+                    <button id="browser-create-pairing" class="button button-secondary" type="button">生成配对码</button>
+                </div>
             </div>
             <small id="browser-last-heartbeat">需要 Edge 扩展连接并授权当前页面</small>
         </div>
@@ -118,6 +121,12 @@
             <div id="automation-task-list" class="automation-task-list">
                 <div class="loading-state">正在加载任务……</div>
             </div>
+            <nav
+                id="automation-task-pagination"
+                class="automation-task-pagination"
+                aria-label="任务分页"
+                hidden
+            ></nav>
             <div id="automation-event-backdrop" class="automation-event-backdrop" hidden></div>
             <section
                 id="automation-event-list"
@@ -149,5 +158,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', path='js/settings.js') }}"></script>
-<script src="{{ url_for('static', path='js/automation.js') }}?v=20261105-events-dialog"></script>
+<script src="{{ url_for('static', path='js/automation.js') }}?v=20261105-pairing-copy-fallback"></script>
 {% endblock %}

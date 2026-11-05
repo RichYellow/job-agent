@@ -1,18 +1,45 @@
 {% extends "base.html" %}
 
 {% block page_styles %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/model_settings.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/model_settings.css') }}?v=20261105-multi-model">
 {% endblock %}
 
 {% block content %}
 <section class="model-settings-page">
-    <header class="model-settings-header">
-        <span class="feature-tag">MODEL CONFIGURATION</span>
-        <h2>大模型与 API 设置</h2>
-        <p>配置 OpenAI Chat Completions 兼容接口。API Key 仅保存在本机。</p>
+    <header class="model-settings-header model-settings-heading">
+        <div>
+            <span class="feature-tag">MODEL CONFIGURATION</span>
+            <h2>大模型与 API 设置</h2>
+            <p>保存多个 OpenAI Chat Completions 兼容模型，选择一个作为当前模型。API Key 仅保存在本机。</p>
+        </div>
+        <button id="model-create" class="button button-primary" type="button">＋ 新增模型</button>
     </header>
 
+    <section class="model-config-list-panel">
+        <div class="panel-header">
+            <h3>已保存的模型</h3>
+            <p>当前模型会用于岗位解析、智能匹配、简历优化和浏览器岗位分析。</p>
+        </div>
+        <div id="model-config-list" class="model-config-list">
+            <div class="loading-state">正在读取模型配置……</div>
+        </div>
+    </section>
+
     <form id="model-settings-form" class="model-settings-form">
+        <input id="model-config-id" type="hidden">
+        <div class="model-form-heading">
+            <div>
+                <span id="model-form-mode" class="feature-tag">NEW MODEL</span>
+                <h3 id="model-form-title">新增模型配置</h3>
+                <p id="model-form-description">填写接口和模型信息；保存后可以单独测试。</p>
+            </div>
+        </div>
+
+        <label class="field">
+            <span>配置名称</span>
+            <input id="model-config-name" required maxlength="100" placeholder="例如 DeepSeek Flash、GPT-4.1 mini">
+        </label>
+
         <div id="model-config-status" class="model-config-status">正在读取配置……</div>
 
         <label class="field">
@@ -23,6 +50,20 @@
         <label class="field">
             <span>模型名称</span>
             <input id="model-name" required placeholder="例如 gpt-4.1-mini">
+        </label>
+
+        <label class="field">
+            <span>请求超时（秒）</span>
+            <input
+                id="model-timeout-seconds"
+                type="number"
+                min="1"
+                max="300"
+                step="1"
+                value="60"
+                required
+            >
+            <small>视觉模型处理较大岗位页面时建议设置为 120–180 秒。</small>
         </label>
 
         <label class="field">
@@ -50,8 +91,9 @@
         <div id="model-settings-message" class="form-message"></div>
 
         <div class="model-settings-actions">
-            <button id="model-save" class="button button-primary" type="submit">保存配置</button>
-            <button id="model-test" class="button button-secondary" type="button">测试连接</button>
+            <button id="model-save" class="button button-primary" type="submit">保存模型</button>
+            <button id="model-test" class="button button-secondary" type="button" disabled>测试当前配置</button>
+            <button id="model-cancel-edit" class="button button-secondary" type="button">取消编辑</button>
         </div>
     </form>
 
@@ -60,5 +102,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='js/model_settings.js') }}"></script>
+<script src="{{ url_for('static', path='js/model_settings.js') }}?v=20261105-multi-model"></script>
 {% endblock %}

@@ -28,6 +28,8 @@ class OpenAICompatibleClient:
         *,
         base_url: str | None = None,
         model: str | None = None,
+        api_key: str | None = None,
+        timeout_seconds: float | None = None,
     ) -> None:
         selected_base_url = (
             base_url or settings.llm_base_url
@@ -38,10 +40,16 @@ class OpenAICompatibleClient:
 
         self.base_url = selected_base_url.rstrip("/")
         self.api_key = (
-            settings.llm_api_key.get_secret_value()
+            api_key
+            if api_key is not None
+            else settings.llm_api_key.get_secret_value()
         )
         self.model = selected_model
-        self.timeout = settings.llm_timeout_seconds
+        self.timeout = (
+            timeout_seconds
+            if timeout_seconds is not None
+            else settings.llm_timeout_seconds
+        )
 
     def _build_endpoint(self) -> str:
         """生成 Chat Completions 请求地址。"""

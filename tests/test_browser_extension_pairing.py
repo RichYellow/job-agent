@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from pydantic import ValidationError
+from starlette.websockets import WebSocketDisconnect
 
 from app.schemas.browser_extension import (
     AuthorizedTabState,
@@ -105,6 +106,69 @@ async def test_only_connected_token_is_active_and_tab_is_copied(clock):
     loaded = await manager.get_authorized_tab()
     assert loaded == tab
     assert loaded is not tab
+
+
+async def test_reconnect_tolerates_already_closed_websocket(clock):
+    _, now = clock
+    manager = BrowserSessionManager(now=now)
+    challenge = await manager.issue_pairing_code()
+    token = await manager.redeem_pairing_code(challenge.code)
+
+    class ClosedWebSocket:
+        async def close(self, code, reason):
+            raise WebSocketDisconnect(code=1006)
+
+    class ActiveWebSocket:
+        async def close(self, code, reason):
+            return None
+
+    await manager.attach_connection(token, ClosedWebSocket())
+    await manager.attach_connection(token, ActiveWebSocket())
+
+    assert await manager.validate_active_token(token) is True
+    assert (await manager.get_status()).connected is True
+
+
+async def test_same_token_reconnect_preserves_authorized_tab_and_task_identity(
+    clock,
+):
+    _, now = clock
+    manager = BrowserSessionManager(now=now)
+    challenge = await manager.issue_pairing_code()
+    token = await manager.redeem_pairing_code(challenge.code)
+
+    class FakeWebSocket:
+        async def close(self, code, reason):
+            return None
+
+    first_connection = await manager.attach_connection(
+        token,
+        FakeWebSocket(),
+    )
+    tab = AuthorizedTabState(
+        tab_session_id="tab-session",
+        tab_id=42,
+        url="https://careers.example.com/jobs/123",
+        title="Python 开发工程师",
+        collector_key="universal",
+        authorized_at=now(),
+    )
+    await manager.authorize_tab(tab)
+    await manager.bind_task_page_identity(
+        7,
+        "tab-session",
+        "universal:stable",
+    )
+
+    assert await manager.detach_connection(first_connection) is True
+    await manager.attach_connection(token, FakeWebSocket())
+
+    assert await manager.get_authorized_tab() == tab
+    assert await manager.task_page_identity_matches(
+        7,
+        "tab-session",
+        "universal:stable",
+    )
 
 
 def test_protocol_models_reject_unknown_fields_and_versions():

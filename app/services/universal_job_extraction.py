@@ -329,6 +329,8 @@ def _normalize_model_payload(payload: dict[str, Any]) -> dict[str, Any]:
                 item["confidence"] = "explicit"
             else:
                 item["confidence"] = "inferred"
+        if item.get("confidence") == "missing":
+            item["excerpt"] = None
         evidence_type = item.get("evidence_type")
         if isinstance(evidence_type, str):
             item["evidence_type"] = evidence_type_aliases.get(
@@ -451,6 +453,8 @@ def _parse_model_output(
         "employment_type",
     }
     for field_name, field_evidence in extraction.field_evidence.items():
+        if field_evidence.confidence == "missing":
+            continue
         if field_evidence.evidence_type == "source_url":
             value = str(getattr(extraction, field_name, "") or "")
             excerpt = field_evidence.excerpt or ""
@@ -513,13 +517,22 @@ async def extract_universal_job(
                 mime_type=screenshot_mime_type,
                 response_format=UNIVERSAL_JOB_RESPONSE_FORMAT,
             )
+            extraction = _parse_model_output(
+                raw_content,
+                evidence,
+                vision_used=True,
+            )
             if trace is not None:
                 trace["used_vision"] = True
-            return _parse_model_output(raw_content, evidence, vision_used=True)
+            return extraction
         except LLMClientError as exc:
             if exc.status_code not in VISION_REJECTION_STATUSES:
                 raise
             if trace is not None:
+                trace["used_text_fallback"] = True
+        except UniversalJobExtractionError:
+            if trace is not None:
+                trace["vision_output_invalid"] = True
                 trace["used_text_fallback"] = True
 
     raw_content = await client.generate(
@@ -616,17 +629,26 @@ def universal_page_identity(evidence: UniversalPageEvidence) -> str:
             }
         )
     stable_headings = _stable_identity_headings(evidence.headings)
-    has_specific_heading = any(
-        heading not in _GENERIC_JOB_HEADINGS for heading in stable_headings
+    primary_heading = next(
+        (
+            heading
+            for heading in stable_headings
+            if heading not in _GENERIC_JOB_HEADINGS
+        ),
+        "",
     )
     identity_input = json.dumps(
         {
             "url": _normalize_identity_url(evidence.source_url),
-            "page_title": clean_evidence_text(evidence.page_title)[:500],
-            "headings": stable_headings,
+            "page_title": (
+                ""
+                if postings or primary_heading
+                else clean_evidence_text(evidence.page_title)[:500]
+            ),
+            "primary_heading": primary_heading,
             "visible_core": (
                 ""
-                if postings or has_specific_heading
+                if postings or primary_heading
                 else _stable_identity_text(evidence.visible_text)
             ),
             "postings": postings,
