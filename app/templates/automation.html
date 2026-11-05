@@ -2,7 +2,7 @@
 
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', path='css/settings.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}?v=20261105-events-dialog">
 {% endblock %}
 
 {% block content %}
@@ -118,7 +118,15 @@
             <div id="automation-task-list" class="automation-task-list">
                 <div class="loading-state">正在加载任务……</div>
             </div>
-            <div id="automation-event-list" class="automation-event-list" hidden></div>
+            <div id="automation-event-backdrop" class="automation-event-backdrop" hidden></div>
+            <section
+                id="automation-event-list"
+                class="automation-event-list"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="automation-event-title"
+                hidden
+            ></section>
             <template id="automation-start-action-template">
                 <button class="button button-primary" type="button" data-task-action="start">开始填写</button>
             </template>
@@ -141,5 +149,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', path='js/settings.js') }}"></script>
-<script src="{{ url_for('static', path='js/automation.js') }}"></script>
+<script src="{{ url_for('static', path='js/automation.js') }}?v=20261105-events-dialog"></script>
 {% endblock %}

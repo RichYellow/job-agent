@@ -1,10 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.repositories.job import get_job_by_id
 from app.repositories.job_match import (
+    delete_job_match,
     list_job_matches,
     save_job_match,
 )
@@ -104,6 +112,9 @@ async def analyze_job_match_endpoint(
         analysis=analysis,
         model_name=model_config.model_name,
         raw_response=raw_response,
+        resume_name_snapshot=resume.resume_name,
+        job_title_snapshot=job.title,
+        job_company_snapshot=job.company,
     )
 
     return JobMatchResponse.model_validate(job_match)
@@ -131,3 +142,24 @@ async def list_job_matches_endpoint(
         JobMatchResponse.model_validate(job_match)
         for job_match in job_matches
     ]
+
+
+@router.delete(
+    "/{job_match_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_job_match_endpoint(
+    job_match_id: int,
+    session: AsyncSession = Depends(get_db),
+) -> Response:
+    """Delete one saved match record."""
+
+    deleted = await delete_job_match(session, job_match_id)
+
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="匹配记录不存在",
+        )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

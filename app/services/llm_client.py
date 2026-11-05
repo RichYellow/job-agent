@@ -74,6 +74,37 @@ class OpenAICompatibleClient:
                 "尚未配置有效的模型名称",
             )
 
+    @staticmethod
+    def _response_format_unsupported(
+        status_code: int,
+        message: str,
+    ) -> bool:
+        """判断接口是否明确拒绝结构化输出参数。"""
+
+        if status_code not in {400, 422}:
+            return False
+        normalized = message.casefold()
+        mentions_format = any(
+            token in normalized
+            for token in (
+                "response_format",
+                "response format",
+                "json_schema",
+                "structured output",
+            )
+        )
+        indicates_unsupported = any(
+            token in normalized
+            for token in (
+                "unavailable",
+                "unsupported",
+                "not support",
+                "not supported",
+                "invalid",
+            )
+        )
+        return mentions_format and indicates_unsupported
+
     async def _request(
         self,
         messages: list[dict],
@@ -163,6 +194,18 @@ class OpenAICompatibleClient:
             if not error_message:
                 error_message = (
                     "模型服务未提供详细错误信息"
+                )
+
+            if (
+                response_format is not None
+                and self._response_format_unsupported(
+                    response.status_code,
+                    error_message,
+                )
+            ):
+                return await self._request(
+                    messages,
+                    response_format=None,
                 )
 
             raise LLMClientError(

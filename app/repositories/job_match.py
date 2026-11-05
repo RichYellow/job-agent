@@ -42,6 +42,10 @@ async def save_job_match(
     analysis: JobMatchAnalysis,
     model_name: str,
     raw_response: str,
+    *,
+    resume_name_snapshot: str | None = None,
+    job_title_snapshot: str | None = None,
+    job_company_snapshot: str | None = None,
 ) -> JobMatch:
     """Create or update the analysis for one resume-job pair."""
 
@@ -55,6 +59,9 @@ async def save_job_match(
         job_match = JobMatch(
             resume_id=resume_id,
             job_id=job_id,
+            resume_name_snapshot=resume_name_snapshot,
+            job_title_snapshot=job_title_snapshot,
+            job_company_snapshot=job_company_snapshot,
             score=analysis.score,
             recommendation=analysis.recommendation,
             summary=analysis.summary,
@@ -67,6 +74,9 @@ async def save_job_match(
         session.add(job_match)
 
     else:
+        job_match.resume_name_snapshot = resume_name_snapshot
+        job_match.job_title_snapshot = job_title_snapshot
+        job_match.job_company_snapshot = job_company_snapshot
         job_match.score = analysis.score
         job_match.recommendation = analysis.recommendation
         job_match.summary = analysis.summary
@@ -103,3 +113,19 @@ async def list_job_matches(
     result = await session.execute(statement)
 
     return list(result.scalars().all())
+
+
+async def delete_job_match(
+    session: AsyncSession,
+    job_match_id: int,
+) -> bool:
+    """Delete one saved match without touching its resume or job."""
+
+    job_match = await get_job_match_by_id(session, job_match_id)
+
+    if job_match is None:
+        return False
+
+    await session.delete(job_match)
+    await session.commit()
+    return True

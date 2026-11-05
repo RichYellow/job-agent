@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database.base import Base
-from app.repositories.job import upsert_job_from_snapshot
+from app.repositories.job import normalize_source_url, upsert_job_from_snapshot
 from app.schemas.current_job_analysis import BrowserJobSnapshot
 
 
@@ -62,6 +62,20 @@ def test_browser_job_snapshot_cleans_control_characters():
 
     assert result.title == "AI Agent 工程师"
     assert result.requirements == ["Python", "LLM"]
+
+
+def test_source_url_normalization_ignores_query_parameter_order():
+    first = normalize_source_url(
+        "https://www.zhipin.com/job_detail/abc123.html"
+        "?securityId=token&ka=personal_added_job"
+    )
+    second = normalize_source_url(
+        "https://www.zhipin.com/job_detail/abc123.html"
+        "?ka=personal_added_job&securityId=token"
+    )
+
+    assert first == second
+    assert first.endswith("?ka=personal_added_job&securityId=token")
 
 
 @pytest.fixture

@@ -55,6 +55,21 @@ class JobMatch(Base):
         index=True,
     )
 
+    resume_name_snapshot: Mapped[str | None] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
+    job_title_snapshot: Mapped[str | None] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
+    job_company_snapshot: Mapped[str | None] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
     score: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

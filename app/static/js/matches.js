@@ -28,6 +28,7 @@ let resumesById = new Map();
 let jobsById = new Map();
 let matchesById = new Map();
 let currentTailoredResume = null;
+let currentMatchId = null;
 
 function showMatchMessage(type, message) {
     matchFormMessage.className = `form-message ${type}`;
@@ -67,25 +68,55 @@ function renderListItems(items, emptyText) {
         .join("");
 }
 
-function getResumeName(resumeId) {
-    const resume = resumesById.get(String(resumeId));
-
-    return resume?.resume_name ?? `简历 #${resumeId}`;
-}
-
-function getJobName(jobId) {
-    const job = jobsById.get(String(jobId));
-
-    if (!job) {
-        return `岗位 #${jobId}`;
+function wasReplacedAfterMatch(resource, match) {
+    if (!resource) {
+        return true;
     }
 
-    return `${job.title} · ${job.company}`;
+    const resourceCreatedAt = Date.parse(resource.created_at);
+    const matchCreatedAt = Date.parse(match.created_at);
+
+    return (
+        Number.isFinite(resourceCreatedAt)
+        && Number.isFinite(matchCreatedAt)
+        && resourceCreatedAt > matchCreatedAt
+    );
+}
+
+function getResumeName(match) {
+    const resume = resumesById.get(String(match.resume_id));
+    const snapshot = match.resume_name_snapshot;
+
+    if (wasReplacedAfterMatch(resume, match)) {
+        return snapshot
+            ? `简历已删除（${snapshot}）`
+            : `简历 #${match.resume_id}（已删除）`;
+    }
+
+    return snapshot || resume.resume_name;
+}
+
+function getJobName(match) {
+    const job = jobsById.get(String(match.job_id));
+    const title = match.job_title_snapshot;
+    const company = match.job_company_snapshot;
+
+    if (wasReplacedAfterMatch(job, match)) {
+        const snapshotName = title
+            ? `${title}${company ? ` · ${company}` : ""}`
+            : null;
+        return snapshotName
+            ? `岗位已删除（${snapshotName}）`
+            : `岗位 #${match.job_id}（已删除）`;
+    }
+
+    return `${title || job.title} · ${company || job.company}`;
 }
 
 function renderMatchResult(match) {
-    const resumeName = getResumeName(match.resume_id);
-    const jobName = getJobName(match.job_id);
+    const resumeName = getResumeName(match);
+    const jobName = getJobName(match);
+    currentMatchId = match.id;
 
     tailoredResumeSection.hidden = true;
     tailoredResumeSection.innerHTML = "";
@@ -609,8 +640,8 @@ function renderTailoredResumePreview(result) {
 }
 
 function createHistoryItem(match) {
-    const resumeName = getResumeName(match.resume_id);
-    const jobName = getJobName(match.job_id);
+    const resumeName = getResumeName(match);
+    const jobName = getJobName(match);
 
     return `
         <article class="match-history-item">
@@ -638,13 +669,22 @@ function createHistoryItem(match) {
                 </span>
             </div>
 
-            <button
-                class="history-action view-match"
-                type="button"
-                data-match-id="${match.id}"
-            >
-                查看详情
-            </button>
+            <div class="history-actions">
+                <button
+                    class="history-action view-match"
+                    type="button"
+                    data-match-id="${match.id}"
+                >
+                    查看详情
+                </button>
+                <button
+                    class="history-action delete-match"
+                    type="button"
+                    data-match-id="${match.id}"
+                >
+                    删除
+                </button>
+            </div>
         </article>
     `;
 }
@@ -860,7 +900,59 @@ reloadMatchesButton.addEventListener(
     loadMatchHistory
 );
 
-matchHistoryList.addEventListener("click", (event) => {
+matchHistoryList.addEventListener("click", async (event) => {
+    const deleteButton = event.target.closest(".delete-match");
+
+    if (deleteButton) {
+        const matchId = deleteButton.dataset.matchId;
+        const match = matchesById.get(matchId);
+
+        if (
+            !match ||
+            !window.confirm(
+                "确定删除这条历史分析吗？此操作不可撤销。"
+            )
+        ) {
+            return;
+        }
+
+        deleteButton.disabled = true;
+        deleteButton.textContent = "删除中……";
+
+        try {
+            await requestJson(`/api/job-matches/${matchId}`, {
+                method: "DELETE",
+            });
+            showMatchMessage("success", "历史分析已删除。");
+
+            if (String(currentMatchId) === matchId) {
+                currentMatchId = null;
+                currentTailoredResume = null;
+                tailoredResumeSection.hidden = true;
+                tailoredResumeSection.innerHTML = "";
+                matchResultSection.innerHTML = `
+                    <article class="match-placeholder">
+                        <div class="empty-icon">✦</div>
+                        <div>
+                            <h2>分析结果已删除</h2>
+                            <p>可以重新选择简历和岗位创建匹配分析。</p>
+                        </div>
+                    </article>
+                `;
+            }
+
+            await loadMatchHistory();
+        } catch (error) {
+            showMatchMessage(
+                "error",
+                `删除失败：${error.message}`
+            );
+            deleteButton.disabled = false;
+            deleteButton.textContent = "删除";
+        }
+        return;
+    }
+
     const button = event.target.closest(".view-match");
 
     if (!button) {

@@ -555,6 +555,9 @@ async def confirm_universal_job_for_task(
             ),
             model_name=getattr(model_client, "model", "configured-model"),
             raw_response=raw_response,
+            resume_name_snapshot=resume.resume_name,
+            job_title_snapshot=job.title,
+            job_company_snapshot=job.company,
         )
     task.job_id = job.id
     task.draft_payload_json = {
@@ -1068,6 +1071,9 @@ async def handle_browser_event(
                 ),
                 model_name=getattr(client, "model", "configured-model"),
                 raw_response=raw_response,
+                resume_name_snapshot=resume.resume_name,
+                job_title_snapshot=job.title,
+                job_company_snapshot=job.company,
             )
         task.job_id = job.id
         task.draft_payload_json = {
@@ -1225,6 +1231,9 @@ async def handle_browser_event(
                 ),
                 model_name=getattr(client, "model", "configured-model"),
                 raw_response=raw_response,
+                resume_name_snapshot=resume.resume_name,
+                job_title_snapshot=job.title,
+                job_company_snapshot=job.company,
             )
         task.job_id = job.id
         task.draft_payload_json = {

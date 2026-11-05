@@ -10,6 +10,7 @@ const automationNodes = {
     message: document.querySelector("#automation-form-message"),
     taskList: document.querySelector("#automation-task-list"),
     eventList: document.querySelector("#automation-event-list"),
+    eventBackdrop: document.querySelector("#automation-event-backdrop"),
     refresh: document.querySelector("#automation-refresh"),
     browserStatus: document.querySelector("#browser-connection-status"),
     authorizedTab: document.querySelector("#browser-authorized-tab"),
@@ -282,12 +283,19 @@ function renderAutomationTasks() {
     }).join("");
 }
 
-function renderAutomationEvents(events) {
+function closeAutomationEvents() {
+    automationNodes.eventList.hidden = true;
+    automationNodes.eventBackdrop.hidden = true;
+}
+
+function renderAutomationEvents(events, taskId) {
     automationNodes.eventList.hidden = false;
-    automationNodes.eventList.innerHTML = '<div class="automation-event-heading"><div><h4>任务事件</h4><p>按发生顺序展示，敏感信息已脱敏。</p></div><button class="button button-secondary" type="button" data-close-events>关闭</button></div>' +
+    automationNodes.eventBackdrop.hidden = false;
+    automationNodes.eventList.innerHTML = '<div class="automation-event-heading"><div><h4 id="automation-event-title">任务 #' + escapeAutomationHtml(taskId) + ' 事件</h4><p>按发生顺序展示，敏感信息已脱敏。</p></div><button class="button button-secondary" type="button" data-close-events aria-label="关闭任务事件">关闭</button></div>' +
         events.map((event) => (
             '<div class="automation-event-item"><strong>#' + event.sequence + ' ' + escapeAutomationHtml(event.event_type) + '</strong><p>' + escapeAutomationHtml(event.message || "无说明") + '</p></div>'
         )).join("");
+    automationNodes.eventList.querySelector("[data-close-events]")?.focus();
 }
 
 async function loadAutomationData() {
@@ -365,7 +373,7 @@ automationNodes.taskList.addEventListener("click", async (event) => {
     try {
         if (button.dataset.taskAction === "events") {
             const events = await requestAutomationJson("/api/automation-tasks/" + taskId + "/events");
-            renderAutomationEvents(events);
+            renderAutomationEvents(events, taskId);
             return;
         }
         await requestAutomationJson("/api/automation-tasks/" + taskId + "/actions", {
@@ -381,7 +389,15 @@ automationNodes.taskList.addEventListener("click", async (event) => {
 
 automationNodes.eventList.addEventListener("click", (event) => {
     if (event.target.closest("[data-close-events]")) {
-        automationNodes.eventList.hidden = true;
+        closeAutomationEvents();
+    }
+});
+
+automationNodes.eventBackdrop.addEventListener("click", closeAutomationEvents);
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !automationNodes.eventList.hidden) {
+        closeAutomationEvents();
     }
 });
 

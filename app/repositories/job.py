@@ -25,6 +25,7 @@ def normalize_source_url(source_url: str) -> str:
         if not key.casefold().startswith("utm_")
         and key.casefold() not in TRACKING_QUERY_KEYS
     ]
+    filtered_query.sort(key=lambda item: item[0].casefold())
     scheme = parsed.scheme.casefold()
     hostname = (parsed.hostname or "").casefold()
     port = parsed.port

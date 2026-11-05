@@ -137,6 +137,77 @@ async def test_generate_with_images_sends_one_bounded_data_image() -> None:
         "data:image/jpeg;base64,"
     )
 
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_generate_retries_without_unsupported_response_format() -> None:
+    """明确不支持 response_format 时应自动降级重试。"""
+
+    client = create_client()
+    route = respx.post(
+        "https://example.com/v1/chat/completions"
+    )
+    route.side_effect = [
+        httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "This response_format type is unavailable now",
+                }
+            },
+        ),
+        httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": "{}",
+                        }
+                    }
+                ]
+            },
+        ),
+    ]
+
+    reply = await client.generate(
+        "extract",
+        response_format={"type": "json_schema", "json_schema": {}},
+    )
+
+    assert reply == "{}"
+    assert route.call_count == 2
+    first_payload = json.loads(route.calls[0].request.content)
+    retry_payload = json.loads(route.calls[1].request.content)
+    assert "response_format" in first_payload
+    assert "response_format" not in retry_payload
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_generate_does_not_retry_unrelated_bad_request() -> None:
+    """普通 400 错误不得被误判为结构化输出兼容问题。"""
+
+    client = create_client()
+    route = respx.post(
+        "https://example.com/v1/chat/completions"
+    ).mock(
+        return_value=httpx.Response(
+            400,
+            json={"error": {"message": "invalid image payload"}},
+        )
+    )
+
+    with pytest.raises(LLMClientError) as exc_info:
+        await client.generate(
+            "extract",
+            response_format={"type": "json_schema", "json_schema": {}},
+        )
+
+    assert exc_info.value.status_code == 400
+    assert route.call_count == 1
+
+
 @pytest.mark.asyncio
 @respx.mock
 async def test_generate_raises_error_for_invalid_api_key() -> None:

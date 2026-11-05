@@ -38,6 +38,9 @@ class JobMatchResponse(JobMatchAnalysis):
     id: int
     resume_id: int
     job_id: int
+    resume_name_snapshot: str | None = None
+    job_title_snapshot: str | None = None
+    job_company_snapshot: str | None = None
     model_name: str
     created_at: datetime
     updated_at: datetime
