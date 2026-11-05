@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -251,6 +252,42 @@ def _normalize_model_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return normalized
 
 
+def _compact_evidence_text(value: str) -> str:
+    return "".join(
+        character.casefold()
+        for character in clean_evidence_text(value)
+        if unicodedata.category(character)[0] in {"L", "N"}
+    )
+
+
+def _text_is_supported(value: str, corpus: str) -> bool:
+    cleaned = clean_evidence_text(value).casefold()
+    if not cleaned:
+        return False
+    if cleaned in corpus:
+        return True
+
+    compact_corpus = _compact_evidence_text(corpus)
+    compact_value = _compact_evidence_text(cleaned)
+    if compact_value and compact_value in compact_corpus:
+        return True
+
+    fragments = [
+        _compact_evidence_text(fragment)
+        for fragment in re.split(r"[\s,，。；;、:：|/·\-]+", cleaned)
+    ]
+    fragments = [fragment for fragment in fragments if len(fragment) >= 2]
+    if not fragments:
+        return False
+    supported_length = sum(
+        len(fragment)
+        for fragment in fragments
+        if fragment in compact_corpus
+    )
+    total_length = sum(len(fragment) for fragment in fragments)
+    return supported_length / total_length >= 0.7
+
+
 def _parse_model_output(
     raw_content: str,
     evidence: UniversalPageEvidence,
@@ -326,8 +363,15 @@ def _parse_model_output(
     }
     for field_name, field_evidence in extraction.field_evidence.items():
         if field_evidence.evidence_type in {"visible_text", "json_ld"}:
-            if (field_evidence.excerpt or "").casefold() not in corpus:
-                raise UniversalJobExtractionError("模型字段缺少页面证据支持")
+            support_text = (
+                str(getattr(extraction, field_name, "") or "")
+                if field_name in direct_fields
+                else (field_evidence.excerpt or "")
+            )
+            if not _text_is_supported(support_text, corpus):
+                raise UniversalJobExtractionError(
+                    f"模型字段 {field_name} 缺少页面证据支持"
+                )
         if field_evidence.evidence_type in {"vision", "combined"} and not vision_used:
             raise UniversalJobExtractionError("文本抽取不得声明视觉证据")
         if field_evidence.evidence_type == "user" or field_evidence.confidence == "user_confirmed":
