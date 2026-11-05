@@ -1,4 +1,5 @@
 import hashlib
+import logging
 from dataclasses import dataclass
 from email import policy
 from email.parser import BytesParser
@@ -61,6 +62,9 @@ from app.services.universal_job_extraction import (
     extract_universal_job,
     universal_page_identity,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 router = APIRouter(
@@ -375,6 +379,11 @@ async def extract_authorized_job_page(
         raise HTTPException(status_code=409, detail="模型配置不可用") from exc
     except UniversalJobExtractionError as exc:
         await clear_reservation()
+        logger.warning(
+            "Universal job extraction rejected for task %s: %s",
+            task.id,
+            exc,
+        )
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except LLMClientError as exc:
         await clear_reservation()
