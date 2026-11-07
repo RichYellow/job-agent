@@ -246,7 +246,7 @@
 }
 
 .history-main strong,
-.history-main span {
+.history-main > span {
     display: block;
 }
 
@@ -255,7 +255,50 @@
     font-size: 14px;
 }
 
-.history-main span {
+.history-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+
+.history-title-row strong {
+    display: inline;
+}
+
+.history-source {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 7px;
+    border: 1px solid #d9e0ec;
+    border-radius: 999px;
+    color: #526176;
+    background: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.history-source-boss {
+    border-color: #b9d7ff;
+    color: #175cd3;
+    background: #eff8ff;
+}
+
+.history-source-51job {
+    border-color: #f7d29b;
+    color: #a15c00;
+    background: #fff8e8;
+}
+
+.history-source-other {
+    border-color: #d7dce5;
+    color: #667085;
+    background: #f8f9fb;
+}
+
+.history-main > span {
     margin-top: 5px;
     color: #98a2b3;
     font-size: 11px;
@@ -649,6 +692,18 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px 20px;
+}
+
+.match-meta-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.copy-job-link:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 .tailor-resume-button {
@@ -1070,6 +1125,14 @@
     .match-meta {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .match-meta-actions {
+        justify-content: stretch;
+    }
+
+    .match-meta-actions .button {
+        flex: 1;
     }
 
     .tailor-resume-button {

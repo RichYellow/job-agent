@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +39,19 @@ ALLOWED_TRANSITIONS = {
 }
 
 SECRET_METADATA_KEYS = {"api_key", "token", "cookie", "secret"}
+TERMINAL_TASK_STATUSES = ("succeeded", "failed", "skipped", "cancelled")
+USELESS_EVENT_MESSAGES = (
+    "岗位页面读取失败，等待用户重试",
+    "岗位页面已变化，需要重新分析",
+)
+RETRY_FAILED_TASK_STEPS = (
+    "analysis_error",
+    "collection_error",
+    "not_a_job_page",
+    "page_changed",
+    "session_auth_required",
+    "vision_unavailable",
+)
 
 
 async def get_active_task_for_target(
@@ -230,6 +243,100 @@ async def list_automation_task_events(
         .order_by(ApplicationTaskEvent.sequence.asc())
     )
     return list(result.scalars().all())
+
+
+async def clear_useless_automation_records(
+    session: AsyncSession,
+) -> tuple[int, int, int]:
+    """Remove retry noise and failed tasks that never resolved a real job."""
+
+    terminal_task_ids = select(ApplicationTask.id).where(
+        ApplicationTask.status.in_(TERMINAL_TASK_STATUSES)
+    )
+    useless_event_filter = ApplicationTaskEvent.message.in_(
+        USELESS_EVENT_MESSAGES
+    )
+    latest_meaningful_event_ids = (
+        select(func.max(ApplicationTaskEvent.id))
+        .where(
+            ApplicationTaskEvent.task_id.in_(terminal_task_ids),
+            func.coalesce(ApplicationTaskEvent.message, "").not_in(
+                USELESS_EVENT_MESSAGES
+            ),
+        )
+        .group_by(ApplicationTaskEvent.task_id)
+    )
+    cleanup_filter = (
+        useless_event_filter
+        | (
+            ApplicationTaskEvent.task_id.in_(terminal_task_ids)
+            & ApplicationTaskEvent.id.not_in(
+                latest_meaningful_event_ids
+            )
+        )
+    )
+    unresolved_tasks = list(
+        (
+            await session.execute(
+                select(ApplicationTask).where(
+                    ApplicationTask.mode == "semi_auto",
+                    ApplicationTask.job_id.is_(None),
+                    (
+                        ApplicationTask.status.in_(TERMINAL_TASK_STATUSES)
+                        | (
+                            (ApplicationTask.status == "waiting_user")
+                            & ApplicationTask.current_step.in_(
+                                RETRY_FAILED_TASK_STEPS
+                            )
+                        )
+                    ),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    unresolved_task_ids = [task.id for task in unresolved_tasks]
+    if unresolved_task_ids:
+        cleanup_filter = cleanup_filter | (
+            ApplicationTaskEvent.task_id.in_(unresolved_task_ids)
+        )
+    deleted_events = int(
+        (
+            await session.scalar(
+                select(func.count())
+                .select_from(ApplicationTaskEvent)
+                .where(cleanup_filter)
+            )
+        )
+        or 0
+    )
+    affected_tasks = int(
+        (
+            await session.scalar(
+                select(func.count(func.distinct(ApplicationTaskEvent.task_id)))
+                .where(cleanup_filter)
+            )
+        )
+        or 0
+    )
+    if deleted_events:
+        await session.execute(
+            delete(ApplicationTaskEvent).where(cleanup_filter)
+        )
+    if unresolved_task_ids:
+        await session.execute(
+            delete(ApplicationTask).where(
+                ApplicationTask.id.in_(unresolved_task_ids)
+            )
+        )
+    if deleted_events or unresolved_task_ids:
+        await session.commit()
+    return (
+        deleted_events,
+        affected_tasks,
+        len(unresolved_task_ids),
+    )
 
 
 async def append_automation_task_event(

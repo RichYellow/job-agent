@@ -7,7 +7,7 @@
 }(typeof globalThis !== "undefined" ? globalThis : this, function buildUniversalCollector() {
     "use strict";
 
-    const COLLECTOR_VERSION = "1.0.0";
+    const COLLECTOR_VERSION = "1.1.0";
     const MAX_JSON_LD_LENGTH = 100000;
     const MAX_VISIBLE_TEXT = 30000;
     const MAX_HEADINGS = 12;
@@ -45,10 +45,17 @@
 
     function normalizeUrl(url) {
         const parsed = new URL(url);
+        const siteTracking = parsed.hostname === "jobs.51job.com"
+            ? new Set(["s", "t", "req"])
+            : null;
         parsed.hash = "";
         for (const key of [...parsed.searchParams.keys()]) {
             const normalized = key.toLowerCase();
-            if (normalized.startsWith("utm_") || TRACKING_PARAMETERS.has(normalized)) {
+            if (
+                normalized.startsWith("utm_") ||
+                TRACKING_PARAMETERS.has(normalized) ||
+                siteTracking?.has(normalized)
+            ) {
                 parsed.searchParams.delete(key);
             }
         }
@@ -151,6 +158,143 @@
         return headings;
     }
 
+    function firstVisibleText(document, selectors, maxLength) {
+        for (const selector of selectors) {
+            for (const element of document.querySelectorAll(selector)) {
+                if (!isVisible(element)) {
+                    continue;
+                }
+                const text = cleanText(
+                    element.innerText || element.textContent,
+                    maxLength,
+                );
+                if (text) {
+                    return text;
+                }
+            }
+        }
+        return null;
+    }
+
+    function job51DetailId(url) {
+        try {
+            const parsed = new URL(url);
+            if (
+                parsed.protocol !== "https:" ||
+                parsed.hostname !== "jobs.51job.com" ||
+                (parsed.port !== "" && parsed.port !== "443") ||
+                parsed.username ||
+                parsed.password
+            ) {
+                return null;
+            }
+            return parsed.pathname.match(/\/(\d+)\.html$/)?.[1] || null;
+        } catch (_error) {
+            return null;
+        }
+    }
+
+    function job51Requirements(description) {
+        const match = description.match(
+            /(?:任职要求|岗位要求|职位要求)[：:]?([\s\S]*)/,
+        );
+        if (!match) {
+            return [];
+        }
+        const section = match[1].split(
+            /(?:加分项|职能类别|关键字|工作地址|公司信息)/,
+        )[0];
+        return section
+            .split(/[•·\u2022]|(?=\d+[.、])/)
+            .map((item) => cleanText(item, 500))
+            .filter((item) => item.length >= 2)
+            .slice(0, 50);
+    }
+
+    function readJob51SiteJob(document, url) {
+        const externalId = job51DetailId(url);
+        if (!externalId) {
+            return null;
+        }
+        const title = firstVisibleText(
+            document,
+            [".jTitle h1[title]", ".jTitle h1", ".tHeader.tHjob h1"],
+            200,
+        );
+        const company = firstVisibleText(
+            document,
+            [
+                "a.com_name p[title]",
+                "a.com_name p",
+                "a.com_name",
+                ".cname a",
+                ".cname",
+            ],
+            200,
+        );
+        const description = firstVisibleText(
+            document,
+            [".job-detail .job_msg", ".job_msg"],
+            20000,
+        );
+        const requirements = description
+            ? job51Requirements(description)
+            : [];
+        if (
+            !title ||
+            !company ||
+            !description ||
+            (description.length < 80 && !requirements.length)
+        ) {
+            return null;
+        }
+
+        const metadata = [];
+        for (const selector of [
+            ".cn .msg.ltype span",
+            ".jtag span",
+            ".cn .msg span",
+        ]) {
+            for (const element of document.querySelectorAll(selector)) {
+                if (!isVisible(element)) {
+                    continue;
+                }
+                const text = cleanText(
+                    element.innerText || element.textContent,
+                    100,
+                );
+                if (text && !metadata.includes(text)) {
+                    metadata.push(text);
+                }
+            }
+            if (metadata.length) {
+                break;
+            }
+        }
+        const classText = (className) => firstVisibleText(
+            document,
+            [`.cn .msg .${className}`, `.jtag .${className}`],
+            100,
+        );
+        return {
+            provider: "51job",
+            external_id: externalId,
+            title,
+            company,
+            location: classText("type_2") || metadata[0] || null,
+            salary_text: firstVisibleText(
+                document,
+                [".jTitle strong", ".cn strong"],
+                100,
+            ),
+            experience_level: classText("type_3") || metadata[1] || null,
+            education_level: classText("type_4") || metadata[2] || null,
+            employment_type: null,
+            description,
+            requirements,
+        };
+    }
+
     function readVisibleText(document) {
         const parts = [];
         const seen = new Set();
@@ -197,12 +341,16 @@
         }
         const now = options.now || (() => new Date().toISOString());
         const visible = readVisibleText(document);
+        const jobPostings = readJobPostings(document);
         const view = document.defaultView || globalThis;
         return {
             collector_version: COLLECTOR_VERSION,
             source_url: normalizeUrl(url),
             page_title: cleanText(document.title, 500),
-            job_postings: readJobPostings(document),
+            job_postings: jobPostings,
+            site_job: jobPostings.length === 1
+                ? null
+                : readJob51SiteJob(document, url),
             headings: readHeadings(document),
             visible_text: visible.text,
             visible_text_truncated: visible.truncated,
@@ -224,6 +372,18 @@
     }
 
     function requiresScreenshot(evidence) {
+        const siteJob = evidence?.site_job;
+        if (
+            siteJob?.provider === "51job" &&
+            siteJob.title &&
+            siteJob.company &&
+            (
+                cleanText(siteJob.description, MAX_JSON_LD_LENGTH).length >= 80 ||
+                siteJob.requirements?.length
+            )
+        ) {
+            return false;
+        }
         if (!evidence || evidence.job_postings?.length !== 1) {
             return true;
         }
@@ -306,6 +466,14 @@
                 ? ""
                 : stableIdentityText(evidence?.visible_text),
             postings: postingCore,
+            site_job: postingCore.length
+                ? null
+                : {
+                    provider: evidence?.site_job?.provider || "",
+                    external_id: evidence?.site_job?.external_id || "",
+                    title: evidence?.site_job?.title || "",
+                    company: evidence?.site_job?.company || "",
+                },
         });
         return `universal:${hashIdentity(identityInput)}`;
     }
@@ -313,6 +481,7 @@
     return {
         JobPilotUniversalCollector: Object.freeze({
             collectorVersion: COLLECTOR_VERSION,
+            normalizeUrl,
             supports,
             collect,
             requiresScreenshot,

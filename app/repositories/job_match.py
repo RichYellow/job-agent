@@ -46,6 +46,8 @@ async def save_job_match(
     resume_name_snapshot: str | None = None,
     job_title_snapshot: str | None = None,
     job_company_snapshot: str | None = None,
+    job_source_platform_snapshot: str | None = None,
+    job_source_url_snapshot: str | None = None,
 ) -> JobMatch:
     """Create or update the analysis for one resume-job pair."""
 
@@ -62,6 +64,8 @@ async def save_job_match(
             resume_name_snapshot=resume_name_snapshot,
             job_title_snapshot=job_title_snapshot,
             job_company_snapshot=job_company_snapshot,
+            job_source_platform_snapshot=job_source_platform_snapshot,
+            job_source_url_snapshot=job_source_url_snapshot,
             score=analysis.score,
             recommendation=analysis.recommendation,
             summary=analysis.summary,
@@ -77,6 +81,8 @@ async def save_job_match(
         job_match.resume_name_snapshot = resume_name_snapshot
         job_match.job_title_snapshot = job_title_snapshot
         job_match.job_company_snapshot = job_company_snapshot
+        job_match.job_source_platform_snapshot = job_source_platform_snapshot
+        job_match.job_source_url_snapshot = job_source_url_snapshot
         job_match.score = analysis.score
         job_match.recommendation = analysis.recommendation
         job_match.summary = analysis.summary

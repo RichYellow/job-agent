@@ -159,6 +159,64 @@ def _list_text(value: Any) -> list[str]:
     return result[:50]
 
 
+def _salary_amount(value: Any) -> int | None:
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return None
+    if amount < 0:
+        return None
+    return int(round(amount))
+
+
+def _salary_details(
+    posting: dict,
+) -> tuple[str | None, int | None, int | None]:
+    base_salary = posting.get("baseSalary")
+    if not isinstance(base_salary, dict):
+        return None, None, None
+    value = base_salary.get("value", base_salary)
+    if not isinstance(value, dict):
+        return None, None, None
+
+    salary_min = _salary_amount(value.get("minValue"))
+    salary_max = _salary_amount(value.get("maxValue"))
+    if salary_max is None:
+        salary_max = salary_min
+    if salary_min is None:
+        salary_min = salary_max
+    if salary_min is None or salary_max is None:
+        return None, None, None
+    if salary_min > salary_max:
+        return None, None, None
+
+    currency_code = clean_evidence_text(
+        str(base_salary.get("currency") or "")
+    ).upper()
+    currency = {
+        "CNY": "元",
+        "RMB": "元",
+        "USD": "$",
+        "EUR": "€",
+        "GBP": "£",
+    }.get(currency_code, currency_code)
+    unit = {
+        "HOUR": "/小时",
+        "DAY": "/天",
+        "WEEK": "/周",
+        "MONTH": "/月",
+        "YEAR": "/年",
+    }.get(
+        clean_evidence_text(str(value.get("unitText") or "")).upper(),
+        "",
+    )
+    if salary_min == salary_max:
+        salary_text = f"{salary_min}{currency}{unit}"
+    else:
+        salary_text = f"{salary_min}-{salary_max}{currency}{unit}"
+    return clean_evidence_text(salary_text)[:100], salary_min, salary_max
+
+
 def _identifier(posting: dict) -> str | None:
     value = posting.get("identifier")
     if isinstance(value, dict):
@@ -175,7 +233,70 @@ def _evidence(excerpt: Any) -> JobFieldEvidence:
     )
 
 
-def extract_deterministic_job(
+def _site_evidence(excerpt: Any) -> JobFieldEvidence:
+    return JobFieldEvidence(
+        confidence="explicit",
+        evidence_type="visible_text",
+        excerpt=clean_evidence_text(str(excerpt))[:500],
+    )
+
+
+def _extract_site_job(
+    evidence: UniversalPageEvidence,
+) -> UniversalJobExtraction | None:
+    site_job = evidence.site_job
+    if site_job is None:
+        return None
+    visible_corpus = clean_evidence_text(
+        " ".join([evidence.page_title, *evidence.headings, evidence.visible_text])
+    ).casefold()
+    if (
+        site_job.title.casefold() not in visible_corpus
+        or site_job.company.casefold() not in visible_corpus
+        or (
+            len(site_job.description) < 80
+            and not site_job.requirements
+        )
+    ):
+        return None
+
+    values = {
+        "external_id": site_job.external_id,
+        "title": site_job.title,
+        "company": site_job.company,
+        "location": site_job.location,
+        "salary_text": site_job.salary_text,
+        "experience_level": site_job.experience_level,
+        "education_level": site_job.education_level,
+        "employment_type": site_job.employment_type,
+        "description": site_job.description,
+        "requirements": site_job.requirements or None,
+    }
+    field_evidence = {
+        name: _site_evidence(
+            "; ".join(value)
+            if isinstance(value, list)
+            else value
+        )
+        for name, value in values.items()
+        if value not in (None, "", [])
+    }
+    return UniversalJobExtraction(
+        external_id=site_job.external_id,
+        title=site_job.title,
+        company=site_job.company,
+        location=site_job.location,
+        salary_text=site_job.salary_text,
+        experience_level=site_job.experience_level,
+        education_level=site_job.education_level,
+        employment_type=site_job.employment_type,
+        description=site_job.description,
+        requirements=site_job.requirements,
+        field_evidence=field_evidence,
+    )
+
+
+def _extract_json_ld_job(
     evidence: UniversalPageEvidence,
 ) -> UniversalJobExtraction | None:
     if len(evidence.job_postings) != 1:
@@ -206,6 +327,7 @@ def extract_deterministic_job(
         or posting.get("responsibilities")
     )
     external_id = _identifier(posting)
+    salary_text, salary_min, salary_max = _salary_details(posting)
     experience = clean_evidence_text(str(posting.get("experienceRequirements") or ""))[:100] or None
     education = clean_evidence_text(str(posting.get("educationRequirements") or ""))[:100] or None
     employment = clean_evidence_text(str(posting.get("employmentType") or ""))[:100] or None
@@ -218,12 +340,15 @@ def extract_deterministic_job(
     for name, value in {
         "external_id": external_id,
         "location": location,
+        "salary_text": salary_text,
+        "salary_min": salary_min,
+        "salary_max": salary_max,
         "experience_level": experience,
         "education_level": education,
         "employment_type": employment,
         "requirements": "; ".join(requirements) if requirements else None,
     }.items():
-        if value:
+        if value is not None and value != "":
             field_evidence[name] = _evidence(value)
 
     return UniversalJobExtraction(
@@ -231,6 +356,9 @@ def extract_deterministic_job(
         title=title,
         company=company,
         location=location,
+        salary_text=salary_text,
+        salary_min=salary_min,
+        salary_max=salary_max,
         experience_level=experience,
         education_level=education,
         employment_type=employment,
@@ -238,6 +366,12 @@ def extract_deterministic_job(
         requirements=requirements,
         field_evidence=field_evidence,
     )
+
+
+def extract_deterministic_job(
+    evidence: UniversalPageEvidence,
+) -> UniversalJobExtraction | None:
+    return _extract_json_ld_job(evidence) or _extract_site_job(evidence)
 
 
 def _build_prompt(evidence: UniversalPageEvidence) -> str:
@@ -545,6 +679,8 @@ async def extract_universal_job(
 def _normalize_identity_url(url: str) -> str:
     parsed = urlsplit(url)
     tracking = {"fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid"}
+    if (parsed.hostname or "").casefold() == "jobs.51job.com":
+        tracking.update({"s", "t", "req"})
     pairs = [
         (key, value)
         for key, value in parse_qsl(parsed.query, keep_blank_values=True)
@@ -652,6 +788,32 @@ def universal_page_identity(evidence: UniversalPageEvidence) -> str:
                 else _stable_identity_text(evidence.visible_text)
             ),
             "postings": postings,
+            "site_job": (
+                None
+                if postings
+                else {
+                    "provider": (
+                        evidence.site_job.provider
+                        if evidence.site_job is not None
+                        else ""
+                    ),
+                    "external_id": (
+                        evidence.site_job.external_id or ""
+                        if evidence.site_job is not None
+                        else ""
+                    ),
+                    "title": (
+                        evidence.site_job.title
+                        if evidence.site_job is not None
+                        else ""
+                    ),
+                    "company": (
+                        evidence.site_job.company
+                        if evidence.site_job is not None
+                        else ""
+                    ),
+                }
+            ),
         },
         ensure_ascii=False,
         separators=(",", ":"),

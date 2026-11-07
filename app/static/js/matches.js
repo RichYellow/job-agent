@@ -113,9 +113,55 @@ function getJobName(match) {
     return `${title || job.title} · ${company || job.company}`;
 }
 
+function getJobSourceLabel(match) {
+    return match.job_source_site || "未知网站";
+}
+
+function getJobSourceClass(match) {
+    const label = getJobSourceLabel(match);
+    if (label === "BOSS直聘") {
+        return "history-source-boss";
+    }
+    if (label === "前程无忧") {
+        return "history-source-51job";
+    }
+    return "history-source-other";
+}
+
+function getJobSourceUrl(match) {
+    return String(match.job_source_url || "").trim();
+}
+
+async function copyTextToClipboard(value) {
+    if (navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(value);
+            return;
+        } catch {
+            // Fall through to the legacy copy path.
+        }
+    }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = value;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    textarea.style.top = "0";
+    document.body.append(textarea);
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    if (!copied) {
+        throw new Error("浏览器未允许复制");
+    }
+}
+
 function renderMatchResult(match) {
     const resumeName = getResumeName(match);
     const jobName = getJobName(match);
+    const jobSourceUrl = getJobSourceUrl(match);
     currentMatchId = match.id;
 
     tailoredResumeSection.hidden = true;
@@ -190,6 +236,11 @@ function renderMatchResult(match) {
            <footer class="match-meta">
                 <div class="match-meta-info">
                     <span>
+                        来源网站：
+                        ${escapeHtml(getJobSourceLabel(match))}
+                    </span>
+
+                    <span>
                         使用模型：
                         ${escapeHtml(
                             match.model_name ?? "未知模型"
@@ -204,15 +255,39 @@ function renderMatchResult(match) {
                     </span>
                 </div>
 
-                <button
-                    class="button button-primary tailor-resume-button"
-                    type="button"
-                    data-match-id="${match.id}"
-                    data-resume-id="${match.resume_id}"
-                    data-job-id="${match.job_id}"
-                >
-                    ✦ AI 定制简历
-                </button>
+                <div class="match-meta-actions">
+                    <button
+                        class="
+                            button
+                            button-secondary
+                            copy-job-link
+                        "
+                        type="button"
+                        data-match-id="${match.id}"
+                        ${jobSourceUrl ? "" : "disabled"}
+                        title="${
+                            jobSourceUrl
+                                ? "复制保存的岗位来源链接"
+                                : "该历史记录没有保存岗位链接"
+                        }"
+                    >
+                        复制岗位链接
+                    </button>
+
+                    <button
+                        class="
+                            button
+                            button-primary
+                            tailor-resume-button
+                        "
+                        type="button"
+                        data-match-id="${match.id}"
+                        data-resume-id="${match.resume_id}"
+                        data-job-id="${match.job_id}"
+                    >
+                        ✦ AI 定制简历
+                    </button>
+                </div>
             </footer>
         </article>
     `;
@@ -642,6 +717,7 @@ function renderTailoredResumePreview(result) {
 function createHistoryItem(match) {
     const resumeName = getResumeName(match);
     const jobName = getJobName(match);
+    const sourceLabel = getJobSourceLabel(match);
 
     return `
         <article class="match-history-item">
@@ -650,11 +726,18 @@ function createHistoryItem(match) {
             </div>
 
             <div class="history-main">
-                <strong>
-                    ${escapeHtml(resumeName)}
-                    ×
-                    ${escapeHtml(jobName)}
-                </strong>
+                <div class="history-title-row">
+                    <span class="history-source ${
+                        getJobSourceClass(match)
+                    }">
+                        ${escapeHtml(sourceLabel)}
+                    </span>
+                    <strong>
+                        ${escapeHtml(resumeName)}
+                        ×
+                        ${escapeHtml(jobName)}
+                    </strong>
+                </div>
 
                 <span>
                     ${escapeHtml(
@@ -983,6 +1066,50 @@ async function initializeMatchPage() {
 matchResultSection.addEventListener(
     "click",
     async (event) => {
+        const copyButton = event.target.closest(
+            ".copy-job-link"
+        );
+
+        if (copyButton) {
+            const match = matchesById.get(
+                copyButton.dataset.matchId
+            );
+            const sourceUrl = match
+                ? getJobSourceUrl(match)
+                : "";
+
+            if (!sourceUrl) {
+                showMatchMessage(
+                    "error",
+                    "这条历史记录没有保存岗位链接。"
+                );
+                return;
+            }
+
+            const originalText = copyButton.textContent;
+            copyButton.disabled = true;
+
+            try {
+                await copyTextToClipboard(sourceUrl);
+                copyButton.textContent = "已复制";
+                window.setTimeout(() => {
+                    copyButton.textContent = originalText;
+                }, 1600);
+            } catch (error) {
+                copyButton.textContent = "复制失败";
+                showMatchMessage(
+                    "error",
+                    `岗位链接复制失败：${error.message}`
+                );
+                window.setTimeout(() => {
+                    copyButton.textContent = originalText;
+                }, 1600);
+            } finally {
+                copyButton.disabled = !sourceUrl;
+            }
+            return;
+        }
+
         const button = event.target.closest(
             ".tailor-resume-button"
         );

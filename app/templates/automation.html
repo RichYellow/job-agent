@@ -2,7 +2,7 @@
 
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', path='css/settings.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}?v=20261105-pairing-copy-fallback">
+<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}?v=20261108-task-page3">
 {% endblock %}
 
 {% block content %}
@@ -127,6 +127,24 @@
                 aria-label="任务分页"
                 hidden
             ></nav>
+            <section class="automation-task-maintenance">
+                <div>
+                    <strong>清理无用事件</strong>
+                    <p>删除重试提示和未识别岗位的失败任务；已关联岗位的任务、正常步骤和最终结果会保留。</p>
+                </div>
+                <button
+                    id="automation-clear-events"
+                    class="button button-secondary"
+                    type="button"
+                >
+                    一键清空无用事件
+                </button>
+            </section>
+            <p
+                id="automation-task-maintenance-message"
+                class="form-message automation-task-maintenance-message"
+                aria-live="polite"
+            ></p>
             <div id="automation-event-backdrop" class="automation-event-backdrop" hidden></div>
             <section
                 id="automation-event-list"
@@ -158,5 +176,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', path='js/settings.js') }}"></script>
-<script src="{{ url_for('static', path='js/automation.js') }}?v=20261105-pairing-copy-fallback"></script>
+<script src="{{ url_for('static', path='js/automation.js') }}?v=20261108-task-page3"></script>
 {% endblock %}

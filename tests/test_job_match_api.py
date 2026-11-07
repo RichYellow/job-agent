@@ -62,6 +62,11 @@ async def job_match_client(tmp_path, monkeypatch):
                 company="测试公司",
                 description="负责智能体应用开发。",
                 requirements=["Python", "LLM"],
+                source_platform="boss",
+                source_url=(
+                    "https://www.zhipin.com/job_detail/"
+                    "test-match-job.html"
+                ),
                 status="collected",
             )
         )
@@ -138,6 +143,10 @@ async def test_analyze_and_save_job_match(
     assert response.json()["resume_name_snapshot"] == "测试简历"
     assert response.json()["job_title_snapshot"] == "AI Agent 开发工程师"
     assert response.json()["job_company_snapshot"] == "测试公司"
+    assert response.json()["job_source_site"] == "BOSS直聘"
+    assert response.json()["job_source_url"] == (
+        "https://www.zhipin.com/job_detail/test-match-job.html"
+    )
     assert mocked_request.called
 
     sent_content = (
@@ -157,6 +166,10 @@ async def test_analyze_and_save_job_match(
     assert list_response.status_code == 200
     assert len(list_response.json()) == 1
     assert list_response.json()[0]["score"] == 82
+    assert list_response.json()[0]["job_source_site"] == "BOSS直聘"
+    assert list_response.json()[0]["job_source_url"] == (
+        "https://www.zhipin.com/job_detail/test-match-job.html"
+    )
 
 
 async def test_delete_job_match_without_deleting_resume_or_job(

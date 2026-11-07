@@ -7,7 +7,12 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.database.base import Base
-from app.database.models import Job, Resume
+from app.database.models import (
+    ApplicationTask,
+    ApplicationTaskEvent,
+    Job,
+    Resume,
+)
 from app.database.session import get_db
 from app.api.routes.browser_extension import get_browser_session_manager
 from app.main import app
@@ -264,6 +269,147 @@ async def test_automation_task_pagination_validates_page_size(
     )
 
     assert response.status_code == 422
+
+
+async def test_clear_useless_events_removes_retry_noise_and_keeps_valid_events(
+    automation_task_client,
+):
+    client, session_factory, _ = automation_task_client
+    active = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 1,
+            "target_url": "https://careers.example.com/jobs/active",
+            "collector_key": "universal",
+        },
+    )
+    terminal = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "job_id": 2,
+            "target_url": "https://careers.example.com/jobs/terminal",
+            "collector_key": "universal",
+        },
+    )
+    unresolved_failed = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "target_url": "https://careers.example.com/jobs/unresolved",
+            "collector_key": "universal",
+        },
+    )
+    unresolved_ready = await client.post(
+        "/api/automation-tasks",
+        json={
+            "mode": "semi_auto",
+            "resume_id": 1,
+            "target_url": "https://careers.example.com/jobs/ready",
+            "collector_key": "universal",
+        },
+    )
+    active_id = active.json()["id"]
+    terminal_id = terminal.json()["id"]
+    unresolved_failed_id = unresolved_failed.json()["id"]
+    unresolved_ready_id = unresolved_ready.json()["id"]
+
+    async with session_factory() as session:
+        active_task = await session.get(ApplicationTask, active_id)
+        active_task.status = "running"
+        terminal_task = await session.get(ApplicationTask, terminal_id)
+        terminal_task.status = "failed"
+        terminal_task.current_step = "collection_error"
+        unresolved_failed_task = await session.get(
+            ApplicationTask,
+            unresolved_failed_id,
+        )
+        unresolved_failed_task.status = "waiting_user"
+        unresolved_failed_task.current_step = "page_changed"
+        session.add_all(
+            [
+                ApplicationTaskEvent(
+                    task_id=terminal_id,
+                    sequence=2,
+                    event_type="status_changed",
+                    message="岗位页面读取失败，等待用户重试",
+                    metadata_json={},
+                ),
+                ApplicationTaskEvent(
+                    task_id=terminal_id,
+                    sequence=3,
+                    event_type="status_changed",
+                    message="任务最终失败",
+                    metadata_json={},
+                ),
+                ApplicationTaskEvent(
+                    task_id=active_id,
+                    sequence=2,
+                    event_type="status_changed",
+                    message="岗位页面已变化，需要重新分析",
+                    metadata_json={},
+                ),
+                ApplicationTaskEvent(
+                    task_id=active_id,
+                    sequence=3,
+                    event_type="status_changed",
+                    message="用户已重新处理页面",
+                    metadata_json={},
+                ),
+                ApplicationTaskEvent(
+                    task_id=unresolved_failed_id,
+                    sequence=2,
+                    event_type="status_changed",
+                    message="岗位页面读取失败，等待用户重试",
+                    metadata_json={},
+                ),
+            ]
+        )
+        await session.commit()
+
+    cleaned = await client.post(
+        "/api/automation-tasks/events/cleanup"
+    )
+
+    assert cleaned.status_code == 200
+    assert cleaned.json() == {
+        "deleted_events": 5,
+        "affected_tasks": 3,
+        "deleted_tasks": 1,
+    }
+
+    terminal_events = await client.get(
+        f"/api/automation-tasks/{terminal_id}/events"
+    )
+    active_events = await client.get(
+        f"/api/automation-tasks/{active_id}/events"
+    )
+    unresolved_failed_task = await client.get(
+        f"/api/automation-tasks/{unresolved_failed_id}"
+    )
+    unresolved_ready_events = await client.get(
+        f"/api/automation-tasks/{unresolved_ready_id}/events"
+    )
+    assert [event["sequence"] for event in terminal_events.json()] == [3]
+    assert [event["sequence"] for event in active_events.json()] == [1, 3]
+    assert unresolved_failed_task.status_code == 404
+    assert [
+        event["sequence"]
+        for event in unresolved_ready_events.json()
+    ] == [1]
+
+    cleaned_again = await client.post(
+        "/api/automation-tasks/events/cleanup"
+    )
+    assert cleaned_again.json() == {
+        "deleted_events": 0,
+        "affected_tasks": 0,
+        "deleted_tasks": 0,
+    }
 
 
 async def test_automation_task_missing_resources(

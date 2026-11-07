@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.routes.browser_extension import (
+    _normalized_page_url,
     get_browser_session_manager,
     get_universal_job_client_factory,
 )
@@ -22,6 +23,19 @@ from app.services.universal_job_extraction import universal_page_identity
 
 SOURCE_URL = "https://careers.example.com/jobs/123"
 RAW_MARKER = "RAW_PAGE_EVIDENCE_MUST_NOT_PERSIST"
+
+
+def test_51job_page_url_normalization_ignores_dynamic_tracking():
+    first = _normalized_page_url(
+        "https://jobs.51job.com/beijing-dxq/173749205.html"
+        "?s=home&t=0_0&req=first"
+    )
+    second = _normalized_page_url(
+        "https://jobs.51job.com/beijing-dxq/173749205.html"
+        "?req=second&t=1_2&s=another-entry"
+    )
+
+    assert first == second
 
 
 class FakeWebSocket:

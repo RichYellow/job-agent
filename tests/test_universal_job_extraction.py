@@ -46,6 +46,55 @@ def complete_posting() -> dict:
     }
 
 
+def job51_posting() -> dict:
+    return {
+        "@context": "http://schema.org",
+        "@type": "JobPosting",
+        "@id": "https://jobs.51job.com/beijing-dxq/173749205.html#jobposting",
+        "url": "https://jobs.51job.com/beijing-dxq/173749205.html",
+        "title": "AI人工智能实习生-G01174",
+        "identifier": {
+            "@type": "PropertyValue",
+            "name": "51job",
+            "value": "173749205",
+        },
+        "employmentType": "FULL_TIME",
+        "hiringOrganization": {
+            "@type": "Organization",
+            "name": "上海福迈迪工程技术有限公司",
+        },
+        "baseSalary": {
+            "@type": "MonetaryAmount",
+            "currency": "CNY",
+            "value": {
+                "@type": "QuantitativeValue",
+                "minValue": 2000,
+                "maxValue": 3500,
+                "unitText": "MONTH",
+            },
+        },
+        "occupationalCategory": ["算法工程师"],
+        "description": (
+            "职位概述 负责企业内部的 AI 工具开发、工作流程调研和落地推广。"
+            "任职要求 熟悉 Python、主流大模型工具和 Prompt 工程。"
+            "负责将工具推广到业务部门，收集反馈并持续优化。"
+        ),
+        "educationRequirements": "本科",
+        "experienceRequirements": "无需经验",
+        "skills": ["数据分析", "项目管理", "人工智能"],
+        "jobLocation": {
+            "@type": "Place",
+            "address": {
+                "@type": "PostalAddress",
+                "addressCountry": "CN",
+                "addressRegion": "北京",
+                "addressLocality": "北京/大兴区",
+                "streetAddress": "北京大兴区国盛高新科技工业园",
+            },
+        },
+    }
+
+
 def valid_model_payload() -> dict:
     return {
         "title": "Python 开发工程师",
@@ -129,6 +178,76 @@ async def test_complete_unique_posting_bypasses_model_and_maps_snapshot():
     assert snapshot.title == "Python 开发工程师"
     assert snapshot.company == "示例科技"
     assert snapshot.field_evidence["title"].evidence_type == "json_ld"
+
+
+def test_51job_json_ld_is_extracted_deterministically_with_salary():
+    source_url = "https://jobs.51job.com/beijing-dxq/173749205.html"
+    evidence = page_evidence(
+        source_url=source_url,
+        page_title=(
+            "AI人工智能实习生-G01174招聘 | 北京大兴区 | 2-3.5千 | "
+            "上海福迈迪工程技术有限公司 | 前程无忧"
+        ),
+        headings=["AI人工智能实习生-G01174", "职位描述"],
+        visible_text=(
+            "AI人工智能实习生-G01174 2-3.5千 北京-大兴区 无需经验 本科 "
+            "上海福迈迪工程技术有限公司 职位描述 负责企业内部的 AI 工具开发"
+        ),
+        job_postings=[job51_posting()],
+    )
+
+    extraction = extract_deterministic_job(evidence)
+
+    assert extraction is not None
+    assert extraction.external_id == "173749205"
+    assert extraction.title == "AI人工智能实习生-G01174"
+    assert extraction.company == "上海福迈迪工程技术有限公司"
+    assert extraction.salary_text == "2000-3500元/月"
+    assert extraction.salary_min == 2000
+    assert extraction.salary_max == 3500
+    assert extraction.experience_level == "无需经验"
+    assert extraction.education_level == "本科"
+    assert extraction.requirements == ["数据分析", "项目管理", "人工智能"]
+    assert extraction.field_evidence["salary_text"].evidence_type == "json_ld"
+    assert universal_page_identity(evidence) == "universal:1659868e"
+
+
+def test_51job_dom_fallback_forms_a_deterministic_extraction():
+    source_url = "https://jobs.51job.com/beijing-dxq/173749205.html"
+    evidence = page_evidence(
+        source_url=source_url,
+        page_title="AI人工智能实习生-G01174招聘 | 前程无忧",
+        headings=["AI人工智能实习生-G01174", "职位描述"],
+        visible_text=(
+            "AI人工智能实习生-G01174 上海福迈迪工程技术有限公司 北京-大兴区 "
+            "无需经验 本科 2-3.5千 职位描述 负责企业内部 AI 工具开发、"
+            "流程调研和落地推广，熟悉 Python。"
+        ),
+        site_job={
+            "provider": "51job",
+            "external_id": "173749205",
+            "title": "AI人工智能实习生-G01174",
+            "company": "上海福迈迪工程技术有限公司",
+            "location": "北京-大兴区",
+            "salary_text": "2-3.5千",
+            "experience_level": "无需经验",
+            "education_level": "本科",
+            "description": (
+                "职位概述 负责企业内部 AI 工具开发、流程调研和落地推广，"
+                "熟悉 Python 和主流大模型工具。"
+            ),
+            "requirements": ["熟悉 Python"],
+        },
+    )
+
+    extraction = extract_deterministic_job(evidence)
+
+    assert extraction is not None
+    assert extraction.external_id == "173749205"
+    assert extraction.salary_text == "2-3.5千"
+    assert extraction.field_evidence["title"].evidence_type == "visible_text"
+    assert extraction.requirements == ["熟悉 Python"]
+    assert universal_page_identity(evidence) == "universal:063512c5"
 
 
 @pytest.mark.asyncio
@@ -328,6 +447,31 @@ def test_page_identity_ignores_dynamic_title_and_secondary_heading():
         dynamically_loaded
     )
     assert universal_page_identity(first) != universal_page_identity(next_job)
+
+
+def test_51job_page_identity_ignores_dynamic_tracking_parameters():
+    first = page_evidence(
+        source_url=(
+            "https://jobs.51job.com/beijing-dxq/173749205.html"
+            "?s=home&t=0_0&req=first"
+        ),
+        page_title="AI人工智能实习生-G01174招聘 | 前程无忧",
+        headings=["AI人工智能实习生-G01174", "职位描述"],
+        visible_text="AI人工智能实习生-G01174 上海福迈迪工程技术有限公司",
+        job_postings=[job51_posting()],
+    )
+    second = page_evidence(
+        source_url=(
+            "https://jobs.51job.com/beijing-dxq/173749205.html"
+            "?req=second&t=1_2&s=another-entry"
+        ),
+        page_title="AI人工智能实习生-G01174招聘 | 前程无忧",
+        headings=["AI人工智能实习生-G01174", "职位描述"],
+        visible_text="AI人工智能实习生-G01174 上海福迈迪工程技术有限公司",
+        job_postings=[job51_posting()],
+    )
+
+    assert universal_page_identity(first) == universal_page_identity(second)
 
 
 @pytest.mark.asyncio

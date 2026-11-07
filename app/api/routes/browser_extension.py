@@ -131,6 +131,11 @@ def require_loopback_request(request: Request) -> None:
 
 def _normalized_page_url(url: str) -> tuple[str, str, str, str]:
     parsed = urlsplit(url)
+    site_tracking = (
+        {"s", "t", "req"}
+        if (parsed.hostname or "").casefold() == "jobs.51job.com"
+        else set()
+    )
     tracking = {
         "fbclid",
         "gclid",
@@ -140,7 +145,7 @@ def _normalized_page_url(url: str) -> tuple[str, str, str, str]:
         "mc_eid",
         "securityid",
         "_security_check",
-    }
+    } | site_tracking
     query_parts = [
         item
         for item in parsed.query.split("&")

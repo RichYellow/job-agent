@@ -41,6 +41,8 @@ class JobMatchResponse(JobMatchAnalysis):
     resume_name_snapshot: str | None = None
     job_title_snapshot: str | None = None
     job_company_snapshot: str | None = None
+    job_source_site: str | None = None
+    job_source_url: str | None = None
     model_name: str
     created_at: datetime
     updated_at: datetime

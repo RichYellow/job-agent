@@ -67,8 +67,49 @@ function posting(overrides = {}) {
 }
 
 
+function job51Posting(overrides = {}) {
+    return {
+        "@context": "http://schema.org",
+        "@type": "JobPosting",
+        "@id": "https://jobs.51job.com/beijing-dxq/173749205.html#jobposting",
+        url: "https://jobs.51job.com/beijing-dxq/173749205.html",
+        title: "AI人工智能实习生-G01174",
+        identifier: {
+            "@type": "PropertyValue",
+            name: "51job",
+            value: "173749205",
+        },
+        hiringOrganization: {
+            "@type": "Organization",
+            name: "上海福迈迪工程技术有限公司",
+        },
+        baseSalary: {
+            "@type": "MonetaryAmount",
+            currency: "CNY",
+            value: {
+                "@type": "QuantitativeValue",
+                minValue: 2000,
+                maxValue: 3500,
+                unitText: "MONTH",
+            },
+        },
+        educationRequirements: "本科",
+        experienceRequirements: "无需经验",
+        description: "职位概述\n负责企业内部的 AI 工具开发、流程调研和落地推广。\n任职要求\n熟悉 Python 和主流大模型工具。".repeat(3),
+        skills: ["数据分析", "人工智能"],
+        ...overrides,
+    };
+}
+
+
 test("supports only ordinary HTTPS pages", () => {
     assert.equal(JobPilotUniversalCollector.supports("https://careers.example.com/jobs/123"), true);
+    assert.equal(
+        JobPilotUniversalCollector.supports(
+            "https://jobs.51job.com/beijing-dxq/173749205.html",
+        ),
+        true,
+    );
     for (const url of [
         "http://careers.example.com/jobs/123",
         "file:///tmp/job.html",
@@ -78,6 +119,97 @@ test("supports only ordinary HTTPS pages", () => {
     ]) {
         assert.equal(JobPilotUniversalCollector.supports(url), false, url);
     }
+});
+
+
+test("collects a 51job JobPosting without requesting a screenshot", () => {
+    const sourceUrl = "https://jobs.51job.com/beijing-dxq/173749205.html?s=home&t=0_0&req=abc";
+    const document = new FakeDocument({
+        title: "AI人工智能实习生-G01174招聘 | 上海福迈迪工程技术有限公司 | 前程无忧",
+        scripts: [JSON.stringify(job51Posting())],
+        headings: ["AI人工智能实习生-G01174", "职位描述"],
+        elements: [
+            new FakeElement("AI人工智能实习生-G01174"),
+            new FakeElement("上海福迈迪工程技术有限公司"),
+            new FakeElement("负责企业内部 AI 工具开发"),
+        ],
+    });
+
+    const evidence = JobPilotUniversalCollector.collect(document, sourceUrl);
+
+    assert.equal(evidence.job_postings.length, 1);
+    assert.equal(evidence.job_postings[0].identifier.value, "173749205");
+    assert.equal(evidence.job_postings[0].baseSalary.value.minValue, 2000);
+    assert.equal(evidence.site_job, null);
+    assert.equal(JobPilotUniversalCollector.requiresScreenshot(evidence), false);
+    assert.equal(
+        JobPilotUniversalCollector.pageIdentity(evidence),
+        "universal:1659868e",
+    );
+    assert.match(evidence.source_url, /^https:\/\/jobs\.51job\.com\//);
+    assert.equal(evidence.source_url.includes("req=abc"), false);
+    assert.equal(evidence.source_url.includes("s=home"), false);
+    assert.equal(evidence.source_url.includes("t=0_0"), false);
+});
+
+
+test("uses the 51job DOM fallback when JSON-LD is unavailable", () => {
+    const sourceUrl = "https://jobs.51job.com/beijing-dxq/173749205.html";
+    const document = new FakeDocument({
+        title: "AI人工智能实习生-G01174招聘 | 前程无忧",
+    });
+    const title = new FakeElement("AI人工智能实习生-G01174", {tagName: "H1"});
+    const company = new FakeElement("上海福迈迪工程技术有限公司");
+    const description = new FakeElement(
+        "职位概述 负责企业内部 AI 工具开发。任职要求 • 熟悉 Python • 本科及以上学历",
+    );
+    const location = new FakeElement("北京-大兴区");
+    const experience = new FakeElement("无需经验");
+    const education = new FakeElement("本科");
+    const salary = new FakeElement("2-3.5千");
+    const elements = [
+        title,
+        company,
+        description,
+        location,
+        experience,
+        education,
+        salary,
+    ];
+    const bySelector = {
+        "body *": elements,
+        "h1, h2, h3": [title],
+        ".jTitle h1[title]": [title],
+        ".jTitle h1": [title],
+        "a.com_name p[title]": [company],
+        "a.com_name p": [company],
+        ".job-detail .job_msg": [description],
+        ".job_msg": [description],
+        ".cn .msg.ltype span": [location, experience, education],
+        ".cn .msg .type_2": [location],
+        ".cn .msg .type_3": [experience],
+        ".cn .msg .type_4": [education],
+        ".jTitle strong": [salary],
+    };
+    document.querySelectorAll = (selector) => bySelector[selector] || [];
+
+    const evidence = JobPilotUniversalCollector.collect(document, sourceUrl);
+
+    assert.equal(evidence.job_postings.length, 0);
+    assert.equal(evidence.site_job.provider, "51job");
+    assert.equal(evidence.site_job.external_id, "173749205");
+    assert.equal(evidence.site_job.title, "AI人工智能实习生-G01174");
+    assert.equal(evidence.site_job.company, "上海福迈迪工程技术有限公司");
+    assert.equal(evidence.site_job.location, "北京-大兴区");
+    assert.equal(evidence.site_job.experience_level, "无需经验");
+    assert.equal(evidence.site_job.education_level, "本科");
+    assert.equal(evidence.site_job.salary_text, "2-3.5千");
+    assert.deepEqual(evidence.site_job.requirements, ["熟悉 Python", "本科及以上学历"]);
+    assert.equal(JobPilotUniversalCollector.requiresScreenshot(evidence), false);
+    assert.equal(
+        JobPilotUniversalCollector.pageIdentity(evidence),
+        "universal:063512c5",
+    );
 });
 
 

@@ -21,15 +21,21 @@ TRACKING_QUERY_KEYS = {
 
 def normalize_source_url(source_url: str) -> str:
     parsed = urlsplit(source_url)
+    hostname = (parsed.hostname or "").casefold()
+    site_tracking = (
+        {"s", "t", "req"}
+        if hostname == "jobs.51job.com"
+        else set()
+    )
     filtered_query = [
         (key, value)
         for key, value in parse_qsl(parsed.query, keep_blank_values=True)
         if not key.casefold().startswith("utm_")
         and key.casefold() not in TRACKING_QUERY_KEYS
+        and key.casefold() not in site_tracking
     ]
     filtered_query.sort(key=lambda item: item[0].casefold())
     scheme = parsed.scheme.casefold()
-    hostname = (parsed.hostname or "").casefold()
     port = parsed.port
     if port and not (
         (scheme == "https" and port == 443)
@@ -146,6 +152,18 @@ async def get_job_by_id(
     )
 
     return result.scalar_one_or_none()
+
+
+async def get_jobs_by_ids(
+    session: AsyncSession,
+    job_ids: list[int],
+) -> list[Job]:
+    if not job_ids:
+        return []
+    result = await session.execute(
+        select(Job).where(Job.id.in_(set(job_ids)))
+    )
+    return list(result.scalars().all())
 
 
 async def update_job(

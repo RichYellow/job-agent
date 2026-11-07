@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import logging
 import re
 from urllib.parse import urlparse
 
@@ -41,6 +42,7 @@ from app.schemas.universal_job import (
     JobFieldEvidence,
     UniversalExtractionResponse,
     UniversalJobExtraction,
+    clean_evidence_text,
 )
 from app.services.browser_session import (
     BrowserSessionManager,
@@ -57,6 +59,9 @@ from app.services.current_job_analysis import (
 from app.services.llm_client import LLMClientError, OpenAICompatibleClient
 from app.services.model_client import create_openai_client
 from app.services.universal_job_extraction import to_browser_snapshot
+
+
+logger = logging.getLogger(__name__)
 
 
 class BrowserAutomationError(ValueError):
@@ -1356,6 +1361,14 @@ async def handle_browser_event(
         )
     elif envelope.message_type == "task_error":
         code = envelope.payload.get("code")
+        raw_error_message = envelope.payload.get("message")
+        if isinstance(raw_error_message, str) and raw_error_message:
+            logger.warning(
+                "Browser extension task %s reported %s: %s",
+                task.id,
+                code,
+                clean_evidence_text(raw_error_message)[:500],
+            )
         allowed_codes = {
             "content_script_error",
             "collection_error",

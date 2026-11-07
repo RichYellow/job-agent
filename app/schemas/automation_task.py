@@ -218,3 +218,9 @@ class AutomationTaskEventResponse(BaseModel):
     message: str | None
     metadata_json: dict
     created_at: datetime
+
+
+class AutomationEventCleanupResponse(BaseModel):
+    deleted_events: int = Field(ge=0)
+    affected_tasks: int = Field(ge=0)
+    deleted_tasks: int = Field(ge=0)

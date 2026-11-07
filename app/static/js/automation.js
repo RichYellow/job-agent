@@ -10,6 +10,10 @@ const automationNodes = {
     message: document.querySelector("#automation-form-message"),
     taskList: document.querySelector("#automation-task-list"),
     taskPagination: document.querySelector("#automation-task-pagination"),
+    clearEvents: document.querySelector("#automation-clear-events"),
+    maintenanceMessage: document.querySelector(
+        "#automation-task-maintenance-message"
+    ),
     eventList: document.querySelector("#automation-event-list"),
     eventBackdrop: document.querySelector("#automation-event-backdrop"),
     refresh: document.querySelector("#automation-refresh"),
@@ -28,7 +32,7 @@ const automationState = {
     jobs: [],
     tasks: [],
     taskPage: 1,
-    taskPageSize: 4,
+    taskPageSize: 3,
     taskTotal: 0,
     taskTotalPages: 1,
     browser: null,
@@ -393,6 +397,36 @@ function closeAutomationEvents() {
     automationNodes.eventBackdrop.hidden = true;
 }
 
+async function clearUselessAutomationEvents() {
+    automationNodes.clearEvents.disabled = true;
+    automationNodes.clearEvents.textContent = "正在清理……";
+    automationNodes.maintenanceMessage.textContent = "";
+    automationNodes.maintenanceMessage.className =
+        "form-message automation-task-maintenance-message";
+    try {
+        const result = await requestAutomationJson(
+            "/api/automation-tasks/events/cleanup",
+            {method: "POST"}
+        );
+        closeAutomationEvents();
+        automationNodes.maintenanceMessage.textContent =
+            result.deleted_events > 0 || result.deleted_tasks > 0
+                ? `已清理 ${result.deleted_events} 条无用事件和 ` +
+                    `${result.deleted_tasks} 个未识别岗位的失败任务；` +
+                    "有效记录已保留。"
+                : "没有需要清理的无用事件或任务。";
+        automationNodes.maintenanceMessage.classList.add("success");
+        await loadAutomationTasks();
+    } catch (error) {
+        automationNodes.maintenanceMessage.textContent =
+            "事件清理失败：" + error.message;
+        automationNodes.maintenanceMessage.classList.add("error");
+    } finally {
+        automationNodes.clearEvents.disabled = false;
+        automationNodes.clearEvents.textContent = "一键清空无用事件";
+    }
+}
+
 function renderAutomationEvents(events, taskId) {
     automationNodes.eventList.hidden = false;
     automationNodes.eventBackdrop.hidden = false;
@@ -535,6 +569,10 @@ document.querySelectorAll('[name="automation-mode"]').forEach((input) => {
     input.addEventListener("change", updateAutomationMode);
 });
 automationNodes.refresh.addEventListener("click", loadAutomationData);
+automationNodes.clearEvents.addEventListener(
+    "click",
+    clearUselessAutomationEvents
+);
 automationNodes.copyPairing.addEventListener("click", copyBrowserPairingCode);
 automationNodes.createPairing.addEventListener("click", createBrowserPairingCode);
 automationNodes.constraintSave.addEventListener("click", saveAutomationPreference);

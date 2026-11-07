@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.database.session import get_db
-from app.repositories.job import get_job_by_id
+from app.repositories.job import get_job_by_id, get_jobs_by_ids
 from app.repositories.job_match import (
     delete_job_match,
     list_job_matches,
@@ -27,6 +27,7 @@ from app.services.job_matcher import (
     analyze_job_match,
 )
 from app.services.llm_client import LLMClientError
+from app.services.job_source import classify_job_source
 from app.services.model_client import create_openai_client
 
 
@@ -34,6 +35,26 @@ router = APIRouter(
     prefix="/api/job-matches",
     tags=["job-matches"],
 )
+
+
+def _match_response(job_match, job=None) -> JobMatchResponse:
+    source_platform = (
+        job_match.job_source_platform_snapshot
+        or (job.source_platform if job is not None else None)
+    )
+    source_url = (
+        job_match.job_source_url_snapshot
+        or (job.source_url if job is not None else None)
+    )
+    return JobMatchResponse.model_validate(job_match).model_copy(
+        update={
+            "job_source_site": classify_job_source(
+                source_platform,
+                source_url,
+            ),
+            "job_source_url": source_url,
+        }
+    )
 
 
 @router.post(
@@ -109,9 +130,11 @@ async def analyze_job_match_endpoint(
         resume_name_snapshot=resume.resume_name,
         job_title_snapshot=job.title,
         job_company_snapshot=job.company,
+        job_source_platform_snapshot=job.source_platform,
+        job_source_url_snapshot=job.source_url,
     )
 
-    return JobMatchResponse.model_validate(job_match)
+    return _match_response(job_match, job)
 
 
 @router.get(
@@ -132,8 +155,16 @@ async def list_job_matches_endpoint(
         resume_id=resume_id,
     )
 
+    jobs = await get_jobs_by_ids(
+        session,
+        [job_match.job_id for job_match in job_matches],
+    )
+    jobs_by_id = {job.id: job for job in jobs}
     return [
-        JobMatchResponse.model_validate(job_match)
+        _match_response(
+            job_match,
+            jobs_by_id.get(job_match.job_id),
+        )
         for job_match in job_matches
     ]
 

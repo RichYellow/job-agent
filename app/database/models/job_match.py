@@ -70,6 +70,16 @@ class JobMatch(Base):
         nullable=True,
     )
 
+    job_source_platform_snapshot: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    job_source_url_snapshot: Mapped[str | None] = mapped_column(
+        String(1000),
+        nullable=True,
+    )
+
     score: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

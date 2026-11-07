@@ -58,6 +58,20 @@ async def test_sidebar_has_one_automation_entry_and_no_profile_entry():
     assert "投递资料" not in response.text
 
 
+async def test_automation_page_uses_three_tasks_per_page():
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/static/js/automation.js",
+            params={"v": "20261108-task-page3"},
+        )
+
+    assert response.status_code == 200
+    assert "taskPageSize: 3" in response.text
+
+
 async def test_legacy_answer_profile_page_redirects_to_common_answers():
     async with AsyncClient(
         transport=ASGITransport(app=app),

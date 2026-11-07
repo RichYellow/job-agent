@@ -48,20 +48,7 @@ function selectionForUrl(url) {
 
 
 function normalizedPageUrl(url) {
-    const parsed = new URL(url);
-    parsed.hash = "";
-    const tracking = new Set([
-        "fbclid", "gclid", "msclkid", "yclid", "mc_cid", "mc_eid",
-        "securityid", "_security_check",
-    ]);
-    for (const key of [...parsed.searchParams.keys()]) {
-        const normalized = key.toLowerCase();
-        if (normalized.startsWith("utm_") || tracking.has(normalized)) {
-            parsed.searchParams.delete(key);
-        }
-    }
-    parsed.searchParams.sort();
-    return parsed.href;
+    return JobPilotUniversalCollector.normalizeUrl(url);
 }
 
 
@@ -271,7 +258,9 @@ async function uploadJobEvidence(message, sender) {
         normalizedPageUrl(tab.url) !==
         normalizedPageUrl(message.evidence.source_url)
     ) {
-        throw new Error("授权标签页已变化");
+        const error = new Error("授权标签页已变化");
+        error.code = "page_changed";
+        throw error;
     }
     const authorizedTabIsActive = activeTab?.id === authorizedTabId;
 

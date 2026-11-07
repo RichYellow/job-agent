@@ -48,11 +48,58 @@ class UniversalViewport(UniversalJobModel):
     device_pixel_ratio: float = Field(default=1, gt=0, le=10)
 
 
+class SiteJobEvidence(UniversalJobModel):
+    provider: Literal["51job"]
+    external_id: str | None = Field(default=None, max_length=200)
+    title: str = Field(min_length=1, max_length=200)
+    company: str = Field(min_length=1, max_length=200)
+    location: str | None = Field(default=None, max_length=200)
+    salary_text: str | None = Field(default=None, max_length=100)
+    experience_level: str | None = Field(default=None, max_length=100)
+    education_level: str | None = Field(default=None, max_length=100)
+    employment_type: str | None = Field(default=None, max_length=100)
+    description: str = Field(max_length=20000)
+    requirements: list[str] = Field(default_factory=list, max_length=50)
+
+    @field_validator(
+        "external_id",
+        "title",
+        "company",
+        "location",
+        "salary_text",
+        "experience_level",
+        "education_level",
+        "employment_type",
+        "description",
+    )
+    @classmethod
+    def sanitize_fields(cls, value: str | None) -> str | None:
+        return clean_evidence_text(value) if value is not None else None
+
+    @field_validator("requirements", mode="before")
+    @classmethod
+    def sanitize_requirements(cls, value):
+        if not isinstance(value, list):
+            return value
+        return [
+            clean_evidence_text(item) if isinstance(item, str) else item
+            for item in value
+        ]
+
+    @field_validator("requirements")
+    @classmethod
+    def validate_requirements(cls, value: list[str]) -> list[str]:
+        if any(not item or len(item) > 500 for item in value):
+            raise ValueError("站点岗位要求必须是 1 到 500 字符的可见文本")
+        return value
+
+
 class UniversalPageEvidence(UniversalJobModel):
     collector_version: str = Field(min_length=1, max_length=50)
     source_url: str = Field(min_length=1, max_length=1000)
     page_title: str = Field(default="", max_length=500)
     job_postings: list[dict] = Field(default_factory=list, max_length=20)
+    site_job: SiteJobEvidence | None = None
     headings: list[str] = Field(default_factory=list, max_length=12)
     visible_text: str = Field(default="", max_length=30000)
     visible_text_truncated: bool = False

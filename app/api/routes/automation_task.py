@@ -5,6 +5,7 @@ from app.database.session import get_db
 from app.repositories.automation_task import (
     ActiveAutomationTaskError,
     AutomationTaskTransitionError,
+    clear_useless_automation_records,
     create_automation_task,
     get_automation_task_by_id,
     list_automation_tasks,
@@ -17,6 +18,7 @@ from app.repositories.resume import get_resume_by_id
 from app.schemas.automation_task import (
     AutomationTaskAction,
     AutomationTaskCreate,
+    AutomationEventCleanupResponse,
     AutomationTaskEventResponse,
     AutomationTaskPage,
     AutomationTaskResponse,
@@ -142,6 +144,25 @@ async def list_automation_tasks_page_endpoint(
         page=page,
         page_size=page_size,
         total_pages=total_pages,
+    )
+
+
+@router.post(
+    "/api/automation-tasks/events/cleanup",
+    response_model=AutomationEventCleanupResponse,
+)
+async def clear_automation_task_events_endpoint(
+    session: AsyncSession = Depends(get_db),
+) -> AutomationEventCleanupResponse:
+    (
+        deleted_events,
+        affected_tasks,
+        deleted_tasks,
+    ) = await clear_useless_automation_records(session)
+    return AutomationEventCleanupResponse(
+        deleted_events=deleted_events,
+        affected_tasks=affected_tasks,
+        deleted_tasks=deleted_tasks,
     )
 
 

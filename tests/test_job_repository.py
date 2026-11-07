@@ -80,6 +80,20 @@ def test_source_url_normalization_ignores_query_parameter_order():
     assert "_security_check" not in first
 
 
+def test_51job_source_url_normalization_ignores_dynamic_tracking():
+    first = normalize_source_url(
+        "https://jobs.51job.com/beijing-dxq/173749205.html"
+        "?s=pchome_jobgroup_joblist&t=0_0&req=first"
+    )
+    second = normalize_source_url(
+        "https://jobs.51job.com/beijing-dxq/173749205.html"
+        "?req=second&t=1_2&s=another-entry"
+    )
+
+    assert first == second
+    assert first == "https://jobs.51job.com/beijing-dxq/173749205.html"
+
+
 @pytest.fixture
 async def job_session(tmp_path):
     engine = create_async_engine(
