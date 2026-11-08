@@ -4,6 +4,7 @@ const automationNodes = {
     job: document.querySelector("#automation-job"),
     targetUrl: document.querySelector("#automation-target-url"),
     semiFields: document.querySelector("#semi-auto-fields"),
+    constraints: document.querySelector("#automation-constraints"),
     fullFields: document.querySelector("#full-auto-fields"),
     maxSubmissions: document.querySelector("#automation-max-submissions"),
     save: document.querySelector("#automation-save"),
@@ -265,6 +266,7 @@ async function copyBrowserPairingCode() {
 function updateAutomationMode() {
     const fullAuto = currentAutomationMode() === "full_auto";
     automationNodes.semiFields.hidden = fullAuto;
+    automationNodes.constraints.hidden = !fullAuto;
     automationNodes.fullFields.hidden = !fullAuto;
     automationNodes.job.required = !fullAuto;
     automationNodes.maxSubmissions.required = fullAuto;
@@ -478,7 +480,6 @@ function buildAutomationPayload() {
             job_id: Number(automationNodes.job.value),
             target_url: authorizedTab.url,
             adapter_key: authorizedTab.adapter_key,
-            constraints: buildAutomationConstraints(),
         };
     }
     return {

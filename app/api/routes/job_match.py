@@ -8,27 +8,22 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
 from app.database.session import get_db
-from app.repositories.job import get_job_by_id, get_jobs_by_ids
-from app.repositories.job_match import (
-    delete_job_match,
-    list_job_matches,
-    save_job_match,
-)
-from app.repositories.model_config import get_default_model_config
-from app.repositories.resume import get_resume_by_id
 from app.schemas.job_match import (
     JobMatchRequest,
     JobMatchResponse,
 )
+from app.services.job_match_workflow import (
+    JobMatchResourceNotFoundError,
+    analyze_and_save_job_match,
+    delete_job_match_record,
+    list_job_match_history,
+)
 from app.services.job_matcher import (
     JobMatchingError,
-    analyze_job_match,
 )
 from app.services.llm_client import LLMClientError
 from app.services.job_source import classify_job_source
-from app.services.model_client import create_openai_client
 
 
 router = APIRouter(
@@ -67,46 +62,18 @@ async def analyze_job_match_endpoint(
 ) -> JobMatchResponse:
     """Analyze and save one resume-job match."""
 
-    resume = await get_resume_by_id(
-        session,
-        request.resume_id,
-    )
-
-    if resume is None:
-        raise HTTPException(
-            status_code=404,
-            detail="简历不存在",
-        )
-
-    job = await get_job_by_id(
-        session,
-        request.job_id,
-    )
-
-    if job is None:
-        raise HTTPException(
-            status_code=404,
-            detail="岗位不存在",
-        )
-
-    model_config = await get_default_model_config(session)
-
-    if model_config is None:
-        raise HTTPException(
-            status_code=404,
-            detail="默认模型配置不存在",
-        )
-
-    settings = get_settings()
-
-    client = create_openai_client(settings, model_config)
-
     try:
-        analysis, raw_response = await analyze_job_match(
-            resume=resume,
-            job=job,
-            client=client,
+        record = await analyze_and_save_job_match(
+            session,
+            resume_id=request.resume_id,
+            job_id=request.job_id,
         )
+
+    except JobMatchResourceNotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        ) from exc
 
     except LLMClientError as exc:
         raise HTTPException(
@@ -120,21 +87,7 @@ async def analyze_job_match_endpoint(
             detail=str(exc),
         ) from exc
 
-    job_match = await save_job_match(
-        session=session,
-        resume_id=resume.id,
-        job_id=job.id,
-        analysis=analysis,
-        model_name=model_config.model_name,
-        raw_response=raw_response,
-        resume_name_snapshot=resume.resume_name,
-        job_title_snapshot=job.title,
-        job_company_snapshot=job.company,
-        job_source_platform_snapshot=job.source_platform,
-        job_source_url_snapshot=job.source_url,
-    )
-
-    return _match_response(job_match, job)
+    return _match_response(record.match, record.job)
 
 
 @router.get(
@@ -150,22 +103,16 @@ async def list_job_matches_endpoint(
 ) -> list[JobMatchResponse]:
     """Return saved matching results."""
 
-    job_matches = await list_job_matches(
+    records = await list_job_match_history(
         session=session,
         resume_id=resume_id,
     )
-
-    jobs = await get_jobs_by_ids(
-        session,
-        [job_match.job_id for job_match in job_matches],
-    )
-    jobs_by_id = {job.id: job for job in jobs}
     return [
         _match_response(
-            job_match,
-            jobs_by_id.get(job_match.job_id),
+            record.match,
+            record.job,
         )
-        for job_match in job_matches
+        for record in records
     ]
 
 
@@ -179,7 +126,10 @@ async def delete_job_match_endpoint(
 ) -> Response:
     """Delete one saved match record."""
 
-    deleted = await delete_job_match(session, job_match_id)
+    deleted = await delete_job_match_record(
+        session,
+        job_match_id=job_match_id,
+    )
 
     if not deleted:
         raise HTTPException(

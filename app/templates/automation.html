@@ -2,7 +2,7 @@
 
 {% block page_styles %}
 <link rel="stylesheet" href="{{ url_for('static', path='css/settings.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}?v=20261108-task-page3">
+<link rel="stylesheet" href="{{ url_for('static', path='css/automation.css') }}?v=20261109-hide-common-answers">
 {% endblock %}
 
 {% block content %}
@@ -76,7 +76,7 @@
                     <div class="automation-constraint-heading">
                         <div>
                             <h4>岗位约束</h4>
-                            <p>半自动分析和全自动筛选共用；每个任务会保存一份当时的规则快照。</p>
+                            <p>用于全自动筛选岗位；每个任务会保存一份当时的规则快照。</p>
                         </div>
                         <button id="constraint-save" class="button button-secondary" type="button">保存岗位约束</button>
                     </div>
@@ -160,7 +160,12 @@
         </article>
     </section>
 
-    <section id="common-answers" class="automation-answers">
+    <!-- 常用回答暂时隐藏；功能和数据接口保留，需要时移除此 hidden 属性。 -->
+    <section
+        id="common-answers"
+        class="automation-answers"
+        hidden
+    >
         <header class="settings-header">
             <span class="feature-tag">COMMON ANSWERS</span>
             <h2>常用回答</h2>
@@ -176,5 +181,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', path='js/settings.js') }}"></script>
-<script src="{{ url_for('static', path='js/automation.js') }}?v=20261108-task-page3"></script>
+<script src="{{ url_for('static', path='js/automation.js') }}?v=20261109-full-auto-constraints"></script>
 {% endblock %}

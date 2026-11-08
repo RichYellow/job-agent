@@ -3,7 +3,7 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/resumes.css') }}"
+    href="{{ url_for('static', path='css/resumes.css') }}?v=20261109-resume-pagination"
 >
 {% endblock %}
 
@@ -127,7 +127,7 @@
 ></div>
 
 <div class="content-grid resumes-layout">
-    <article class="panel">
+    <article class="panel resume-form-panel">
         <div class="panel-header panel-header-row">
             <div>
                 <h3 id="resume-form-title">新建简历</h3>
@@ -367,7 +367,10 @@
         </form>
     </article>
 
-    <article class="panel">
+    <article
+        id="resume-list-panel"
+        class="panel resume-list-panel"
+    >
         <div class="panel-header panel-header-row">
             <div>
                 <h3>我的简历</h3>
@@ -388,12 +391,19 @@
                 正在读取简历……
             </div>
         </div>
+
+        <nav
+            id="resume-pagination"
+            class="resume-pagination"
+            aria-label="简历分页"
+            hidden
+        ></nav>
     </article>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script
-    src="{{ url_for('static', path='/js/resumes.js') }}"
+    src="{{ url_for('static', path='/js/resumes.js') }}?v=20261109-resume-pagination"
 ></script>
 {% endblock %}

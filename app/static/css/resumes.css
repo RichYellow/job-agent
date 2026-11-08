@@ -2,7 +2,18 @@
     grid-template-columns:
         minmax(420px, 0.95fr)
         minmax(420px, 1.05fr);
-    align-items: start;
+    align-items: stretch;
+}
+
+.resume-form-panel,
+.resume-list-panel {
+    align-self: stretch;
+}
+
+.resume-list-panel {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
 }
 
 .form-row {
@@ -35,8 +46,34 @@
 
 .resume-list {
     display: grid;
+    flex: 1;
     gap: 13px;
+    align-content: start;
     margin-top: 22px;
+}
+
+.resume-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid #e7eaf0;
+    color: #667085;
+    font-size: 13px;
+}
+
+.resume-pagination[hidden] {
+    display: none;
+}
+
+.resume-pagination .button {
+    min-width: 82px;
+}
+
+.resume-pagination span {
+    text-align: center;
 }
 
 .resume-card {
@@ -227,6 +264,10 @@
     .resume-card-footer {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .resume-pagination {
+        flex-wrap: wrap;
     }
 }
 

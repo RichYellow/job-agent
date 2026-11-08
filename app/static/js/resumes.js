@@ -39,6 +39,9 @@ const reloadResumesButton = document.querySelector(
     "#reload-resumes"
 );
 const resumeList = document.querySelector("#resume-list");
+const resumePagination = document.querySelector(
+    "#resume-pagination"
+);
 
 const educationList = document.getElementById(
     "education-list"
@@ -111,6 +114,11 @@ let resumeProgressStartedAt = null;
 let importedResumeDetails = null;
 
 let resumesById = new Map();
+const resumePageSize = 2;
+const resumeState = {
+    resumes: [],
+    page: 1,
+};
 
 function nullableValue(value) {
     const normalized = value.trim();
@@ -1171,7 +1179,72 @@ function createResumeCard(resume) {
     `;
 }
 
+function renderResumePagination(totalPages) {
+    const total = resumeState.resumes.length;
+
+    if (!total) {
+        resumePagination.hidden = true;
+        resumePagination.innerHTML = "";
+        return;
+    }
+
+    const page = resumeState.page;
+
+    resumePagination.hidden = false;
+    resumePagination.innerHTML = `
+        <button
+            class="button button-secondary"
+            type="button"
+            data-resume-page="${page - 1}"
+            ${page <= 1 ? "disabled" : ""}
+        >
+            上一页
+        </button>
+
+        <span>
+            第 ${page} / ${totalPages} 页 · 共 ${total} 条 ·
+            每页 ${resumePageSize} 条
+        </span>
+
+        <button
+            class="button button-secondary"
+            type="button"
+            data-resume-page="${page + 1}"
+            ${page >= totalPages ? "disabled" : ""}
+        >
+            下一页
+        </button>
+    `;
+}
+
+function renderResumePage(page = resumeState.page) {
+    const total = resumeState.resumes.length;
+    const totalPages = Math.max(
+        1,
+        Math.ceil(total / resumePageSize)
+    );
+
+    resumeState.page = Math.min(
+        Math.max(1, page),
+        totalPages
+    );
+
+    const startIndex =
+        (resumeState.page - 1) * resumePageSize;
+    const pageItems = resumeState.resumes.slice(
+        startIndex,
+        startIndex + resumePageSize
+    );
+
+    resumeList.innerHTML = pageItems
+        .map(createResumeCard)
+        .join("");
+
+    renderResumePagination(totalPages);
+}
+
 async function loadResumes() {
+    resumePagination.hidden = true;
     resumeList.innerHTML = `
         <div class="loading-state">
             正在读取简历……
@@ -1190,18 +1263,21 @@ async function loadResumes() {
         );
 
         if (!resumes.length) {
+            resumeState.resumes = [];
+            resumeState.page = 1;
             resumeList.innerHTML = `
                 <div class="list-empty">
                     暂无简历，请在左侧创建第一份简历。
                 </div>
             `;
+            renderResumePagination(1);
             return;
         }
 
-        resumeList.innerHTML = resumes
-            .map(createResumeCard)
-            .join("");
+        resumeState.resumes = resumes;
+        renderResumePage(resumeState.page);
     } catch (error) {
+        resumePagination.hidden = true;
         resumeList.innerHTML = `
             <div class="list-error">
                 简历读取失败：
@@ -1297,7 +1373,11 @@ async function saveResume(event) {
                 : `简历“${resume.resume_name}”保存成功。`
         );
 
-       await loadResumes();
+        if (isCreating) {
+            resumeState.page = 1;
+        }
+
+        await loadResumes();
 
         if (isCreating) {
             resetResumeForm();
@@ -1714,6 +1794,36 @@ reloadResumesButton.addEventListener(
     "click",
     loadResumes
 );
+
+resumePagination.addEventListener("click", (event) => {
+    const button = event.target.closest(
+        "[data-resume-page]"
+    );
+
+    if (!button || button.disabled) {
+        return;
+    }
+
+    const requestedPage = Number(
+        button.dataset.resumePage
+    );
+
+    if (
+        !Number.isInteger(requestedPage)
+        || requestedPage < 1
+    ) {
+        return;
+    }
+
+    renderResumePage(requestedPage);
+
+    document
+        .querySelector("#resume-list-panel")
+        ?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+        });
+});
 
 resumeList.addEventListener("click", (event) => {
     const editButton = event.target.closest(".edit-resume");

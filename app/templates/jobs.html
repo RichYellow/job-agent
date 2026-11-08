@@ -3,7 +3,7 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/jobs.css') }}"
+    href="{{ url_for('static', path='css/jobs.css') }}?v=20261109-job-pagination"
 >
 {% endblock %}
 
@@ -79,7 +79,10 @@
         </form>
     </article>
 
-    <article class="panel">
+    <article
+        id="job-list-panel"
+        class="panel job-list-panel"
+    >
         <div class="panel-header panel-header-row">
             <div>
                 <h3>岗位列表</h3>
@@ -100,12 +103,19 @@
                 正在读取岗位……
             </div>
         </div>
+
+        <nav
+            id="job-pagination"
+            class="job-pagination"
+            aria-label="岗位分页"
+            hidden
+        ></nav>
     </article>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script
-    src="{{ url_for('static', path='/js/jobs.js') }}"
+    src="{{ url_for('static', path='/js/jobs.js') }}?v=20261109-job-pagination"
 ></script>
 {% endblock %}

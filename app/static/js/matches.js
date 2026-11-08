@@ -20,6 +20,9 @@ const tailoredResumeSection = document.querySelector(
 const matchHistoryList = document.querySelector(
     "#match-history-list"
 );
+const matchHistoryPagination = document.querySelector(
+    "#match-history-pagination"
+);
 const reloadMatchesButton = document.querySelector(
     "#reload-matches"
 );
@@ -29,6 +32,11 @@ let jobsById = new Map();
 let matchesById = new Map();
 let currentTailoredResume = null;
 let currentMatchId = null;
+const matchHistoryPageSize = 5;
+const matchHistoryState = {
+    matches: [],
+    page: 1,
+};
 
 function showMatchMessage(type, message) {
     matchFormMessage.className = `form-message ${type}`;
@@ -772,6 +780,71 @@ function createHistoryItem(match) {
     `;
 }
 
+function renderMatchHistoryPagination(totalPages) {
+    const total = matchHistoryState.matches.length;
+
+    if (!total) {
+        matchHistoryPagination.hidden = true;
+        matchHistoryPagination.innerHTML = "";
+        return;
+    }
+
+    const page = matchHistoryState.page;
+
+    matchHistoryPagination.hidden = false;
+    matchHistoryPagination.innerHTML = `
+        <button
+            class="button button-secondary"
+            type="button"
+            data-match-history-page="${page - 1}"
+            ${page <= 1 ? "disabled" : ""}
+        >
+            上一页
+        </button>
+
+        <span>
+            第 ${page} / ${totalPages} 页 · 共 ${total} 条 ·
+            每页 ${matchHistoryPageSize} 条
+        </span>
+
+        <button
+            class="button button-secondary"
+            type="button"
+            data-match-history-page="${page + 1}"
+            ${page >= totalPages ? "disabled" : ""}
+        >
+            下一页
+        </button>
+    `;
+}
+
+function renderMatchHistoryPage(page = matchHistoryState.page) {
+    const total = matchHistoryState.matches.length;
+    const totalPages = Math.max(
+        1,
+        Math.ceil(total / matchHistoryPageSize)
+    );
+
+    matchHistoryState.page = Math.min(
+        Math.max(1, page),
+        totalPages
+    );
+
+    const startIndex =
+        (matchHistoryState.page - 1)
+        * matchHistoryPageSize;
+    const pageItems = matchHistoryState.matches.slice(
+        startIndex,
+        startIndex + matchHistoryPageSize
+    );
+
+    matchHistoryList.innerHTML = pageItems
+        .map(createHistoryItem)
+        .join("");
+
+    renderMatchHistoryPagination(totalPages);
+}
+
 async function loadSelectors() {
     matchResumeSelect.innerHTML = `
         <option value="">正在读取简历……</option>
@@ -880,6 +953,7 @@ async function loadSelectors() {
 }
 
 async function loadMatchHistory() {
+    matchHistoryPagination.hidden = true;
     matchHistoryList.innerHTML = `
         <div class="loading-state">
             正在读取分析记录……
@@ -898,18 +972,21 @@ async function loadMatchHistory() {
         );
 
         if (!matches.length) {
+            matchHistoryState.matches = [];
+            matchHistoryState.page = 1;
             matchHistoryList.innerHTML = `
                 <div class="list-empty">
                     暂无匹配记录，请先创建一次 AI 分析。
                 </div>
             `;
+            renderMatchHistoryPagination(1);
             return;
         }
 
-        matchHistoryList.innerHTML = matches
-            .map(createHistoryItem)
-            .join("");
+        matchHistoryState.matches = matches;
+        renderMatchHistoryPage(matchHistoryState.page);
     } catch (error) {
+        matchHistoryPagination.hidden = true;
         matchHistoryList.innerHTML = `
             <div class="list-error">
                 分析记录读取失败：
@@ -964,6 +1041,7 @@ async function analyzeMatch(event) {
             `分析完成，当前匹配分为 ${match.score} 分。`
         );
 
+        matchHistoryState.page = 1;
         await loadMatchHistory();
     } catch (error) {
         showMatchMessage(
@@ -981,6 +1059,39 @@ matchForm.addEventListener("submit", analyzeMatch);
 reloadMatchesButton.addEventListener(
     "click",
     loadMatchHistory
+);
+
+matchHistoryPagination.addEventListener(
+    "click",
+    (event) => {
+        const button = event.target.closest(
+            "[data-match-history-page]"
+        );
+
+        if (!button || button.disabled) {
+            return;
+        }
+
+        const requestedPage = Number(
+            button.dataset.matchHistoryPage
+        );
+
+        if (
+            !Number.isInteger(requestedPage)
+            || requestedPage < 1
+        ) {
+            return;
+        }
+
+        renderMatchHistoryPage(requestedPage);
+
+        document
+            .querySelector(".match-history-panel")
+            ?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+            });
+    }
 );
 
 matchHistoryList.addEventListener("click", async (event) => {

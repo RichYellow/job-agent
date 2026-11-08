@@ -3,7 +3,7 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/matches.css') }}?v=20261108-copy-job-link"
+    href="{{ url_for('static', path='css/matches.css') }}?v=20261109-history-pagination"
 >
 {% endblock %}
 
@@ -174,12 +174,19 @@
                 正在读取分析记录……
             </div>
         </div>
+
+        <nav
+            id="match-history-pagination"
+            class="match-history-pagination"
+            aria-label="历史分析分页"
+            hidden
+        ></nav>
     </article>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script
-    src="{{ url_for('static', path='/js/matches.js') }}?v=20261108-copy-job-link"
+    src="{{ url_for('static', path='/js/matches.js') }}?v=20261109-history-pagination"
 ></script>
 {% endblock %}
