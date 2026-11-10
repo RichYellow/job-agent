@@ -1,167 +1,99 @@
-.hero-card {
-    display: flex;
-    min-height: 205px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 28px;
-    overflow: hidden;
-    padding: 34px 38px;
-    border-radius: 22px;
-    color: #ffffff;
-    background:
-        radial-gradient(
-            circle at 90% 20%,
-            rgba(255, 255, 255, 0.25),
-            transparent 18%
-        ),
-        radial-gradient(
-            circle at 78% 120%,
-            rgba(138, 167, 255, 0.5),
-            transparent 38%
-        ),
-        linear-gradient(135deg, #294bb5, #557af0);
-    box-shadow: 0 20px 50px rgba(55, 88, 190, 0.18);
+.board {
+    padding: 26px 32px 6px;
+    border: var(--rule);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
 }
 
-.hero-badge {
-    display: inline-flex;
-    padding: 6px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 999px;
-    color: #eaf0ff;
-    background: rgba(255, 255, 255, 0.1);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.13em;
+.board-head {
+    display: grid;
+    gap: 6px;
+    padding-bottom: 16px;
 }
 
-.hero-card h2 {
-    margin: 18px 0 9px;
-    font-size: clamp(27px, 4vw, 40px);
-    letter-spacing: -0.04em;
-}
-
-.hero-card p {
-    max-width: 610px;
+.kicker {
     margin: 0;
-    color: #dbe5ff;
-    line-height: 1.75;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
 }
 
-.statistics-grid {
+.board-desc {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 13.5px;
+    line-height: 1.6;
+}
+
+.metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 17px;
-    margin-top: 21px;
+    border-top: var(--rule);
 }
 
-.stat-card {
-    display: flex;
-    min-height: 112px;
-    align-items: center;
-    gap: 15px;
-    padding: 22px;
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    background: var(--surface);
-    box-shadow: 0 8px 25px rgba(16, 24, 40, 0.035);
+.metric {
+    padding: 20px 0 22px 22px;
 }
 
-.stat-icon {
-    display: grid;
-    width: 45px;
-    height: 45px;
-    flex: 0 0 auto;
-    place-items: center;
-    border-radius: 13px;
-    font-size: 19px;
-    font-weight: 800;
+.metric:first-child {
+    padding-left: 4px;
 }
 
-.stat-icon-blue {
-    color: #315bc7;
-    background: #e9efff;
+.metric + .metric {
+    border-left: var(--rule);
 }
 
-.stat-icon-purple {
-    color: #784fc6;
-    background: #f1eafe;
-}
-
-.stat-icon-orange {
-    color: #c96d14;
-    background: #fff0df;
-}
-
-.stat-icon-green {
-    color: #18875a;
-    background: #e4f8ef;
-}
-
-.stat-card span,
-.stat-card strong {
+.metric-label {
     display: block;
-}
-
-.stat-card span {
-    margin-bottom: 7px;
+    margin-bottom: 6px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
 }
 
-.stat-card strong {
-    font-size: 28px;
-    letter-spacing: -0.04em;
+.metric strong {
+    display: block;
+    color: var(--ink);
+    font-size: 40px;
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
 }
 
-.dashboard-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.75fr);
-    gap: 21px;
-    margin-top: 21px;
+.workflow-panel {
+    margin-top: 28px;
+    padding: 22px 24px 8px;
 }
 
 .workflow-list {
     display: grid;
-    gap: 10px;
-    margin-top: 22px;
+    margin-top: 14px;
+    border-top: var(--rule);
 }
 
 .workflow-item {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: 44px 1fr auto;
     align-items: center;
-    gap: 14px;
-    width: 100%;
-    padding: 15px;
-    border: 1px solid #edf0f5;
-    border-radius: 13px;
-    color: var(--text);
-    background: #fbfcfe;
-    cursor: pointer;
-    text-align: left;
+    gap: 16px;
+    padding: 20px 6px;
+    border-bottom: var(--rule);
+    color: var(--ink);
     text-decoration: none;
-    transition:
-        border-color 160ms ease,
-        background 160ms ease,
-        transform 160ms ease;
+    transition: background 150ms ease;
 }
 
 .workflow-item:hover {
-    border-color: #cad6fb;
-    background: #f7f9ff;
-    transform: translateX(2px);
+    background: var(--surface-sunken);
 }
 
 .workflow-number {
-    display: grid;
-    width: 34px;
-    height: 34px;
-    place-items: center;
-    border-radius: 10px;
-    color: var(--primary);
-    background: #eaf0ff;
-    font-weight: 800;
+    color: var(--faint);
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 11px;
+    letter-spacing: 0.08em;
 }
 
 .workflow-item strong,
@@ -170,77 +102,63 @@
 }
 
 .workflow-item strong {
-    margin-bottom: 4px;
+    margin-bottom: 3px;
+    font-size: 14px;
+    font-weight: 650;
 }
 
 .workflow-item small {
     color: var(--muted);
+    font-size: 12.5px;
 }
 
 .workflow-arrow {
-    color: #98a2b3;
-    font-size: 24px;
+    color: var(--faint);
+    font-size: 15px;
+    transition:
+        transform 150ms ease,
+        color 150ms ease;
 }
 
-.capability-list {
-    display: grid;
-    gap: 15px;
-    margin: 22px 0;
-    padding: 0;
-    list-style: none;
-}
-
-.capability-list li {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    color: #344054;
-    font-size: 14px;
-}
-
-.check-icon {
-    display: grid;
-    width: 23px;
-    height: 23px;
-    flex: 0 0 auto;
-    place-items: center;
-    border-radius: 50%;
-    color: #16875a;
-    background: #e4f8ef;
-    font-size: 12px;
-    font-weight: 800;
-}
-
-.api-link {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-top: 17px;
-    border-top: 1px solid var(--border);
+.workflow-item:hover .workflow-arrow {
     color: var(--primary);
-    font-size: 14px;
-    font-weight: 700;
-    text-decoration: none;
-}
-
-@media (max-width: 1100px) {
-    .statistics-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .dashboard-grid {
-        grid-template-columns: 1fr;
-    }
+    transform: translateX(3px);
 }
 
 @media (max-width: 760px) {
-    .hero-card {
-        align-items: flex-start;
-        flex-direction: column;
-        padding: 29px;
+    .board {
+        padding: 22px 20px 4px;
     }
 
-    .statistics-grid {
-        grid-template-columns: 1fr;
+    .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .metric {
+        padding: 16px 0 16px 18px;
+    }
+
+    .metric:nth-child(odd) {
+        border-left: 0;
+        padding-left: 4px;
+    }
+
+    .metric:nth-child(n + 3) {
+        border-top: var(--rule);
+    }
+
+    .metric strong {
+        font-size: 32px;
+    }
+
+    .workflow-panel {
+        margin-top: 20px;
+        padding: 20px 18px 6px;
+    }
+
+    .workflow-item {
+        grid-template-columns: 34px 1fr auto;
+        gap: 12px;
+        padding: 16px 2px;
     }
 }

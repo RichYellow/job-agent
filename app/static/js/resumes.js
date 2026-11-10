@@ -1098,20 +1098,20 @@ function createResumeCard(resume) {
 
             <div class="resume-contact">
                 <span>
-                    📍 ${escapeHtml(
-                        resume.location ?? "未填写城市"
+                    <i>城市</i>${escapeHtml(
+                        resume.location ?? "未填写"
                     )}
                 </span>
 
                 <span>
-                    ✉ ${escapeHtml(
-                        resume.email ?? "未填写邮箱"
+                    <i>邮箱</i>${escapeHtml(
+                        resume.email ?? "未填写"
                     )}
                 </span>
 
                 <span>
-                    ☎ ${escapeHtml(
-                        resume.phone ?? "未填写电话"
+                    <i>电话</i>${escapeHtml(
+                        resume.phone ?? "未填写"
                     )}
                 </span>
             </div>
@@ -1131,7 +1131,7 @@ function createResumeCard(resume) {
                         href="/api/resumes/${resume.id}/pdf"
                         download
                     >
-                        导出 PDF
+                        原始 PDF
                     </a>
 
                     <button
@@ -1151,7 +1151,7 @@ function createResumeCard(resume) {
                         type="button"
                         data-resume-id="${resume.id}"
                     >
-                        导出 PDF
+                        重点版 PDF
                     </button>
 
                     <button
@@ -1202,8 +1202,7 @@ function renderResumePagination(totalPages) {
         </button>
 
         <span>
-            第 ${page} / ${totalPages} 页 · 共 ${total} 条 ·
-            每页 ${resumePageSize} 条
+            第 ${page} / ${totalPages} 页 · 共 ${total} 条
         </span>
 
         <button

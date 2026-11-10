@@ -173,7 +173,7 @@ function fillModelForm(config = null) {
         : null;
 
     const isEditing = Boolean(config);
-    modelFormMode.textContent = isEditing ? "EDIT MODEL" : "NEW MODEL";
+    modelFormMode.textContent = isEditing ? "编辑模型" : "新增模型";
     modelFormTitle.textContent = isEditing ? "编辑模型配置" : "新增模型配置";
     modelFormDescription.textContent = isEditing
         ? "保存后可以单独测试，也可以将其设为当前模型。"

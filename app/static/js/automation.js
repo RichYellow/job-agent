@@ -51,6 +51,26 @@ const automationStatusLabels = {
     cancelled: "已终止",
 };
 
+const automationStepLabels = {
+    not_recommended: "暂不推荐",
+    needs_confirmation: "待确认",
+    waiting_page: "等待页面",
+    waiting_user: "等待用户",
+    filling: "填写中",
+    submitted: "已提交",
+    opened: "已打开岗位页",
+};
+
+const automationReasonLabels = {
+    manual_pause: "手动暂停",
+    page_changed: "页面已变化",
+    missing_fields: "字段缺失",
+    login_required: "需要登录",
+    not_connected: "浏览器未连接",
+    not_recommended: "暂不推荐",
+    needs_confirmation: "待确认",
+};
+
 function escapeAutomationHtml(value) {
     return String(value ?? "")
         .replaceAll("&", "&amp;")
@@ -327,15 +347,18 @@ function renderAutomationTasks() {
         if (["draft", "ready", "running", "waiting_user"].includes(task.status)) {
             actions.push('<button class="button button-secondary" type="button" data-task-action="cancel">终止</button>');
         }
+        const stepLabel = automationStepLabels[task.current_step] || task.current_step || "尚未执行";
+        const reasonLabel = automationReasonLabels[task.waiting_reason] || task.waiting_reason || "无";
+        const reasonText = reasonLabel === stepLabel ? "同上" : reasonLabel;
         return (
             '<article class="automation-task-card" data-task-id="' + task.id + '">' +
                 '<div class="automation-task-heading"><div><h4>' + escapeAutomationHtml(mode) + '</h4><p>' + escapeAutomationHtml(job?.title || "按约束筛选岗位") + '</p></div>' +
                 '<span class="automation-task-status">' + escapeAutomationHtml(automationStatusLabels[task.status] || task.status) + '</span></div>' +
                 '<div class="automation-task-meta">' +
                     '<div><span>使用简历</span><strong>' + escapeAutomationHtml(resume?.resume_name || "未知简历") + '</strong></div>' +
-                    '<div><span>当前步骤</span><strong>' + escapeAutomationHtml(task.current_step || "尚未执行") + '</strong></div>' +
+                    '<div><span>当前步骤</span><strong>' + escapeAutomationHtml(stepLabel) + '</strong></div>' +
                     '<div><span>单次上限</span><strong>' + escapeAutomationHtml(task.max_submissions || "单岗位") + '</strong></div>' +
-                    '<div><span>等待原因</span><strong>' + escapeAutomationHtml(task.waiting_reason || "无") + '</strong></div>' +
+                    '<div><span>等待原因</span><strong>' + escapeAutomationHtml(reasonText) + '</strong></div>' +
                 '</div>' +
                 '<div class="automation-task-actions">' + actions.join("") + '</div>' +
             '</article>'

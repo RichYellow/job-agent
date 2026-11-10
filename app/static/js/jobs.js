@@ -16,6 +16,12 @@ const jobPagination = document.querySelector(
 );
 
 const jobPageSize = 2;
+
+const JOB_STATUS_LABELS = {
+    collected: "已收集",
+    analyzed: "已分析",
+};
+
 const jobState = {
     jobs: [],
     page: 1,
@@ -55,20 +61,27 @@ function createJobCard(job) {
         : [];
 
     const requirementHtml = requirements.length
-        ? requirements
-            .map(
-                (requirement) => `
-                    <span class="requirement-tag">
-                        ${escapeHtml(requirement)}
-                    </span>
-                `
-            )
-            .join("")
-        : `
-            <span class="requirement-tag">
-                暂无结构化要求
-            </span>
-        `;
+        ? `<span class="requirement-tag">${escapeHtml(
+              requirements
+                  .map((item) =>
+                      String(item)
+                          .trim()
+                          .replace(/[；;，,\s]+$/, "")
+                  )
+                  .filter(Boolean)
+                  .join("；")
+          )}</span>`
+        : `<span class="requirement-tag">暂无结构化要求</span>`;
+
+    const statusLabel =
+        JOB_STATUS_LABELS[job.status] ?? job.status;
+
+    const statusHtml =
+        job.status && job.status !== "collected"
+            ? `<span class="job-status">${escapeHtml(
+                  statusLabel
+              )}</span>`
+            : "";
 
     return `
         <article class="job-card">
@@ -81,14 +94,12 @@ function createJobCard(job) {
                     </p>
                 </div>
 
-                <span class="job-status">
-                    ${escapeHtml(job.status ?? "collected")}
-                </span>
+                ${statusHtml}
             </div>
 
             <div class="job-meta">
                 <span>
-                    📍 ${escapeHtml(job.location ?? "地点不限")}
+                    ${escapeHtml(job.location ?? "地点不限")}
                 </span>
 
                 <span>
@@ -156,8 +167,7 @@ function renderJobPagination(totalPages) {
         </button>
 
         <span>
-            第 ${page} / ${totalPages} 页 · 共 ${total} 条 ·
-            每页 ${jobPageSize} 条
+            第 ${page} / ${totalPages} 页 · 共 ${total} 条
         </span>
 
         <button

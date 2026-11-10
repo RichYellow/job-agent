@@ -803,8 +803,7 @@ function renderMatchHistoryPagination(totalPages) {
         </button>
 
         <span>
-            第 ${page} / ${totalPages} 页 · 共 ${total} 条 ·
-            每页 ${matchHistoryPageSize} 条
+            第 ${page} / ${totalPages} 页 · 共 ${total} 条
         </span>
 
         <button

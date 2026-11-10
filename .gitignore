@@ -10,3 +10,5 @@ htmlcov/
 .vscode/
 .superpowers/
 .worktrees/
+.oil-ui/
+.backup/

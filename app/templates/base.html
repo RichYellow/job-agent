@@ -38,21 +38,34 @@
             </a>
 
             <nav class="sidebar-nav">
+                <p class="nav-group-label">总览</p>
+
                 <a
                     class="nav-item
                     {% if active_page == 'dashboard' %}active{% endif %}"
                     href="/ui"
                 >
-                    <span>⌂</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                        <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                        <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                        <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                    </svg>
                     工作台
                 </a>
+
+                <p class="nav-group-label">求职</p>
 
                 <a
                     class="nav-item
                     {% if active_page == 'resumes' %}active{% endif %}"
                     href="/ui/resumes"
                 >
-                    <span>▤</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
+                        <path d="M14 3v5h5"/>
+                        <path d="M9 13h6M9 17h4"/>
+                    </svg>
                     我的简历
                 </a>
 
@@ -61,7 +74,11 @@
                     {% if active_page == 'jobs' %}active{% endif %}"
                     href="/ui/jobs"
                 >
-                    <span>▣</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="7" width="18" height="13" rx="2"/>
+                        <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>
+                        <path d="M3 12h18"/>
+                    </svg>
                     岗位管理
                 </a>
 
@@ -70,16 +87,25 @@
                     {% if active_page == 'matches' %}active{% endif %}"
                     href="/ui/matches"
                 >
-                    <span>✦</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="8"/>
+                        <circle cx="12" cy="12" r="3.2"/>
+                        <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+                    </svg>
                     智能匹配
                 </a>
+
+                <p class="nav-group-label">投递</p>
 
                 <a
                     class="nav-item
                     {% if active_page == 'automation' %}active{% endif %}"
                     href="/ui/automation"
                 >
-                    <span>▶</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M21 3 10.5 13.5"/>
+                        <path d="M21 3 14.5 21l-4-7.5L3 9.5z"/>
+                    </svg>
                     自动投递
                 </a>
 
@@ -88,16 +114,26 @@
                     {% if active_page == 'applications' %}active{% endif %}"
                     href="/ui/applications"
                 >
-                    <span>✓</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M8 4h8a2 2 0 0 1 2 2v14l-6-3-6 3V6a2 2 0 0 1 2-2z"/>
+                        <path d="M9.5 9.5 11 11l3.5-3.5"/>
+                    </svg>
                     投递记录
                 </a>
+
+                <p class="nav-group-label">配置</p>
 
                 <a
                     class="nav-item
                     {% if active_page == 'settings' %}active{% endif %}"
                     href="/ui/settings"
                 >
-                    <span>⚙</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3"/>
+                        <circle cx="14.5" cy="6" r="2.2"/>
+                        <circle cx="8.5" cy="12" r="2.2"/>
+                        <circle cx="14.5" cy="18" r="2.2"/>
+                    </svg>
                     模型设置
                 </a>
 
@@ -120,7 +156,7 @@
             <header class="topbar">
                 <div>
                     <p class="eyebrow">
-                        JOB APPLICATION WORKSPACE
+                        求职工作区
                     </p>
 
                     <h1>{{ page_title }}</h1>

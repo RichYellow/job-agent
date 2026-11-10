@@ -20,169 +20,94 @@
     class="button button-primary"
     href="/ui/jobs"
 >
-    ＋ 导入岗位
+    导入岗位
 </a>
 {% endblock %}
 
 {% block content %}
-<section class="hero-card">
-    <div>
-        <span class="hero-badge">
-            AI AGENT WORKFLOW
-        </span>
+<section class="board">
+    <div class="board-head">
+        <p class="kicker">工作流概览</p>
 
-        <h2>让每一次投递更有把握</h2>
-
-        <p>
-            导入岗位信息，使用 AI 分析简历匹配度，
-            并在一个地方跟踪全部投递进度。
+        <p class="board-desc">
+            导入岗位，用 AI 评估简历匹配度，在一处跟踪全部投递进度。
         </p>
     </div>
 
-    <a
-        class="button button-light"
-        href="/ui/jobs"
-    >
-        开始分析岗位
-    </a>
+    <div class="metrics">
+        <div class="metric">
+            <span class="metric-label">简历数量</span>
+            <strong id="resume-count" class="num">--</strong>
+        </div>
+
+        <div class="metric">
+            <span class="metric-label">已收集岗位</span>
+            <strong id="job-count" class="num">--</strong>
+        </div>
+
+        <div class="metric">
+            <span class="metric-label">匹配分析</span>
+            <strong id="match-count" class="num">--</strong>
+        </div>
+
+        <div class="metric">
+            <span class="metric-label">投递记录</span>
+            <strong id="application-count" class="num">--</strong>
+        </div>
+    </div>
 </section>
 
-<section class="statistics-grid">
-    <article class="stat-card">
-        <div class="stat-icon stat-icon-blue">▤</div>
-
+<section class="panel workflow-panel">
+    <div class="panel-header">
         <div>
-            <span>简历数量</span>
-            <strong id="resume-count">--</strong>
+            <h3>快速开始</h3>
+            <p>按顺序完成一次智能岗位分析</p>
         </div>
-    </article>
+    </div>
 
-    <article class="stat-card">
-        <div class="stat-icon stat-icon-purple">▣</div>
+    <div class="workflow-list">
+        <a
+            class="workflow-item"
+            href="/ui/resumes"
+        >
+            <span class="workflow-number num">01</span>
 
-        <div>
-            <span>已收集岗位</span>
-            <strong id="job-count">--</strong>
-        </div>
-    </article>
+            <span>
+                <strong>完善个人简历</strong>
+                <small>补充技能、工作与项目经历</small>
+            </span>
 
-    <article class="stat-card">
-        <div class="stat-icon stat-icon-orange">✦</div>
-
-        <div>
-            <span>匹配分析</span>
-            <strong id="match-count">--</strong>
-        </div>
-    </article>
-
-    <article class="stat-card">
-        <div class="stat-icon stat-icon-green">✓</div>
-
-        <div>
-            <span>投递记录</span>
-            <strong id="application-count">--</strong>
-        </div>
-    </article>
-</section>
-
-<section class="dashboard-grid">
-    <article class="panel">
-        <div class="panel-header">
-            <div>
-                <h3>快速开始</h3>
-                <p>按照流程完成一次智能岗位分析</p>
-            </div>
-        </div>
-
-        <div class="workflow-list">
-            <a
-                class="workflow-item"
-                href="/ui/resumes"
-            >
-                <span class="workflow-number">1</span>
-
-                <span>
-                    <strong>完善个人简历</strong>
-                    <small>添加技能和项目经历</small>
-                </span>
-
-                <span class="workflow-arrow">›</span>
-            </a>
-
-            <a
-                class="workflow-item"
-                href="/ui/jobs"
-            >
-                <span class="workflow-number">2</span>
-
-                <span>
-                    <strong>导入目标岗位</strong>
-                    <small>粘贴岗位文本并让 AI 自动解析</small>
-                </span>
-
-                <span class="workflow-arrow">›</span>
-            </a>
-
-            <a
-                class="workflow-item"
-                href="/ui/matches"
-            >
-                <span class="workflow-number">3</span>
-
-                <span>
-                    <strong>进行智能匹配</strong>
-                    <small>分析优势、差距和优化建议</small>
-                </span>
-
-                <span class="workflow-arrow">›</span>
-            </a>
-        </div>
-    </article>
-
-    <article class="panel">
-        <div class="panel-header">
-            <div>
-                <h3>系统能力</h3>
-                <p>当前已经完成的核心模块</p>
-            </div>
-        </div>
-
-        <ul class="capability-list">
-            <li>
-                <span class="check-icon">✓</span>
-                简历信息管理
-            </li>
-
-            <li>
-                <span class="check-icon">✓</span>
-                AI 岗位文本解析
-            </li>
-
-            <li>
-                <span class="check-icon">✓</span>
-                简历与岗位匹配分析
-            </li>
-
-            <li>
-                <span class="check-icon">✓</span>
-                求职投递状态跟踪
-            </li>
-
-            <li>
-                <span class="check-icon">✓</span>
-                自定义大模型配置
-            </li>
-        </ul>
+            <span class="workflow-arrow">→</span>
+        </a>
 
         <a
-            class="api-link"
-            href="/docs"
-            target="_blank"
+            class="workflow-item"
+            href="/ui/jobs"
         >
-            查看 API 文档
-            <span>↗</span>
+            <span class="workflow-number num">02</span>
+
+            <span>
+                <strong>导入目标岗位</strong>
+                <small>粘贴岗位文本，由 AI 提取结构化字段</small>
+            </span>
+
+            <span class="workflow-arrow">→</span>
         </a>
-    </article>
+
+        <a
+            class="workflow-item"
+            href="/ui/matches"
+        >
+            <span class="workflow-number num">03</span>
+
+            <span>
+                <strong>进行智能匹配</strong>
+                <small>获取匹配评分、优势、差距与改进建议</small>
+            </span>
+
+            <span class="workflow-arrow">→</span>
+        </a>
+    </div>
 </section>
 {% endblock %}
 
