@@ -20,6 +20,8 @@ from fastapi import (
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dependencies import get_browser_session_manager
+from app.core.logging_context import bind_log_context
 from app.schemas.browser_extension import (
     AuthorizedTabState,
     BrowserConnectionStatus,
@@ -34,7 +36,6 @@ from app.services.browser_session import (
     BrowserSessionManager,
     InvalidSessionToken,
     PairingCodeError,
-    browser_session_manager,
 )
 from app.database.session import AsyncSessionLocal, get_db
 from app.repositories.automation_task import (
@@ -90,17 +91,16 @@ UniversalJobClientFactory = Callable[
     Awaitable[OpenAICompatibleClient],
 ]
 
-
-def get_browser_session_manager() -> BrowserSessionManager:
-    return browser_session_manager
-
-
 async def dispatch_browser_event(
     envelope: ProtocolEnvelope,
     manager: BrowserSessionManager,
 ) -> None:
-    async with AsyncSessionLocal() as session:
-        await handle_browser_event(session, envelope, manager)
+    with bind_log_context(
+        task_id=envelope.task_id,
+        protocol_message_id=envelope.message_id,
+    ):
+        async with AsyncSessionLocal() as session:
+            await handle_browser_event(session, envelope, manager)
 
 
 async def pause_tasks_after_browser_disconnect() -> None:
@@ -236,7 +236,12 @@ async def _parse_extraction_request(request: Request) -> ExtractionRequestParts:
             name = part.get_param("name", header="content-disposition")
             if not isinstance(name, str) or name not in allowed_names:
                 raise HTTPException(status_code=422, detail="岗位提取表单字段无效")
-            payload = part.get_payload(decode=True) or b""
+            decoded_payload = part.get_payload(decode=True)
+            payload = (
+                decoded_payload
+                if isinstance(decoded_payload, bytes)
+                else b""
+            )
             if name == "screenshot":
                 if screenshot is not None:
                     raise HTTPException(status_code=422, detail="页面截图字段重复")

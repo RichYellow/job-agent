@@ -290,7 +290,7 @@ async def test_update_model_config_creates_missing_config_and_api_key(
     client, _ = api_client
     env_path = tmp_path / ".env"
     monkeypatch.setattr(
-        "app.services.env_config.ENV_FILE_PATH",
+        "app.core.env_config.ENV_FILE_PATH",
         env_path,
     )
 
@@ -318,7 +318,7 @@ async def test_multiple_model_configs_use_independent_api_keys(
     client, session_factory = api_client
     env_path = tmp_path / ".env"
     monkeypatch.setattr(
-        "app.services.env_config.ENV_FILE_PATH",
+        "app.core.env_config.ENV_FILE_PATH",
         env_path,
     )
 

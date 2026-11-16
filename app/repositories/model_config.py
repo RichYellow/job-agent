@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from app.core.config import Settings
 from app.database.models import ModelConfig
-from app.services.env_config import (
+from app.core.env_config import (
     DYNAMIC_MODEL_API_KEY_PREFIX,
     read_env_value,
 )

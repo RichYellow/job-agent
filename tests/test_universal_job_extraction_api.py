@@ -6,9 +6,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.dependencies import get_browser_session_manager
 from app.api.routes.browser_extension import (
     _normalized_page_url,
-    get_browser_session_manager,
     get_universal_job_client_factory,
 )
 from app.database.base import Base

@@ -1,9 +1,8 @@
 from io import BytesIO
 from html import escape
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from reportlab.lib import colors
 from reportlab.lib.colors import HexColor
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -160,7 +159,7 @@ def get_resume_pdf_styles() -> dict[str, ParagraphStyle]:
             leading=17,
             textColor=HexColor("#294C9B"),
             backColor=HexColor("#EDF3FF"),
-            borderPadding=(6, 9, 6, 9),
+            borderPadding=cast(Any, (6, 9, 6, 9)),
             spaceBefore=7,
             spaceAfter=9,
         ),

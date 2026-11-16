@@ -25,7 +25,7 @@ from app.schemas.model_config import (
     ModelConfigResponse,
     ModelConfigUpdate,
 )
-from app.services.env_config import (
+from app.core.env_config import (
     delete_model_api_key,
     save_model_api_key,
 )

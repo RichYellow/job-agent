@@ -9,6 +9,10 @@ JobPilot 是一个本地运行的智能求职工作台，用于管理简历和�
 
 ## 近期新增功能
 
+- **工程质量基线**：项目统一使用 Python 3.15，CI 增加 Ruff、Pyright 和覆盖率门槛，并通过 Dependabot 跟踪 Python 依赖和 GitHub Actions 更新。
+- **运行可靠性**：健康检查会实际执行数据库 `SELECT 1`；LLM 客户端对超时、连接错误、429 和临时 5xx 执行有限指数退避重试。
+- **配置与可观测性**：数据库 URL、数据目录、监听地址、端口和重试参数均可通过环境变量配置；运行日志带请求 ID、任务 ID 和协议消息 ID。
+- **浏览器自动化模块拆分**：原 `browser_automation.py` 拆分为兼容门面、任务操作、事件处理、目标匹配和填充计划模块，同时消除 Repository → Service 和 API Route → API Route 的反向依赖。
 - **界面视觉系统改版**：工作台、我的简历、岗位管理、智能匹配、自动投递、投递记录和模型设置七个页面统一为纸白底、墨黑正文与普鲁士蓝主操作，去掉渐变、发光和重阴影；侧栏改为暖墨分组导航，长表单主操作改为面板底部粘性操作条，并补齐 900px 以下的单行导航。
 - **Chromium 浏览器助手**：支持 Edge 和 Chrome，通过六位配对码连接本机 JobPilot，使用侧栏分析用户主动打开的单个岗位页。
 - **跨网站岗位读取**：通用采集器优先读取 `JobPosting` JSON-LD 和页面可见文字，不依赖单一招聘网站的 CSS 结构。
@@ -223,6 +227,8 @@ Kimi 可选配置：
 - Base URL 未包含 `/chat/completions` 时会自动补全接口路径。
 - 统一校验 API Key 和模型名称，并将超时、连接错误、认证失败、限流和服务端错误转换为可处理的 `LLMClientError`。
 - 接口明确不支持 `response_format` 时，会降级为不带结构化输出参数的请求并重试一次。
+- 请求超时、连接错误、HTTP 429 和临时 5xx 默认最多尝试 3 次，使用指数退避，并支持服务端 `Retry-After`。
+- 认证失败、模型不存在和普通请求参数错误不会重试。
 - 客户端本身最多接收两张图片；浏览器岗位截图流程仍限制每次分析最多发送一张当前视口截图。
 
 ## 常用回答（暂时隐藏）
@@ -245,6 +251,7 @@ AI 排版流程会使用 PyMuPDF 检查页数、空白页、横向溢出、最�
 
 ## 技术栈
 
+- Python 3.15
 - Web 框架：FastAPI、Uvicorn
 - 数据模型：Pydantic、SQLAlchemy Async
 - 数据库：SQLite（默认位置 `data/jobpilot.db`），Alembic 管理迁移
@@ -256,7 +263,8 @@ AI 排版流程会使用 PyMuPDF 检查页数、空白页、横向溢出、最�
 - 浏览器助手：Manifest V3、Side Panel API、原生 JavaScript、WebSocket
 - PDF 检查：PyMuPDF
 - 兼容 PDF 生成：ReportLab
-- 测试：pytest、pytest-asyncio、respx、Node.js `node:test`
+- 测试：pytest、pytest-asyncio、respx、pytest-cov、Node.js `node:test`
+- 静态检查：Ruff、Pyright
 
 ## 分层架构
 
@@ -268,20 +276,26 @@ API Route → Application Service → Repository → SQLAlchemy DB
 ```
 
 - `api/routes/`：HTTP 参数、鉴权、异常映射和响应转换。
+- `api/dependencies.py`：跨路由共享的 FastAPI 依赖提供者，避免 API 模块之间互相导入。
 - `services/`：AI 调用、岗位分析、匹配工作流、浏览器任务和文件处理等应用逻辑。
 - `repositories/`：数据库查询与持久化。
 - `database/models/`：SQLAlchemy ORM 模型和表结构。
 - `schemas/`：API 请求、响应及跨层数据模型。
+- `core/`：全局配置、环境变量文件写入和日志上下文。
 - `web/`、`templates/`、`static/`：Jinja2 页面和原生前端资源。
 
 当前没有独立的纯 `domain/` 层，部分领域规则仍位于 Service、Schema 或 ORM 模型附近。因此项目符合实用的分层工作流，但不等同于严格依赖倒置的 DDD 或 Clean Architecture。
+
+浏览器自动化服务以 [browser_automation.py](app/services/browser_automation.py) 作为兼容门面，具体职责拆分在 `browser_event_handler.py`、`browser_task_actions.py`、`browser_targeting.py`、`browser_fill_plan.py` 和 `browser_errors.py` 中。
 
 ## 项目结构
 
 ```text
 app/
-├── api/routes/                 # FastAPI API 路由
-├── core/                       # 环境配置
+├── api/
+│   ├── dependencies.py         # 跨路由共享依赖
+│   └── routes/                 # FastAPI API 路由
+├── core/                       # 环境配置、日志上下文和本地环境变量
 ├── database/                   # 数据库模型、会话和初始化
 ├── repositories/               # 数据访问层
 ├── schemas/                    # Pydantic 请求与响应模型
@@ -299,6 +313,7 @@ browser_extension/              # Edge/Chromium Manifest V3 浏览器助手
 docs/                           # 扩展安装、人工验收和设计记录
 migrations/                     # Alembic 数据库迁移
 tests/                          # 自动化测试
+.github/                        # CI 与 Dependabot 配置
 ```
 
 ## 本地启动
@@ -309,6 +324,8 @@ tests/                          # 自动化测试
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
+
+项目版本声明位于 `.python-version`，当前为 Python 3.15。
 
 ### 2. 安装依赖
 
@@ -349,7 +366,7 @@ python -c "import asyncio; from app.database.seed import seed_default_model_conf
 ### 5. 启动服务
 
 ```powershell
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m app
 ```
 
 ### 6. 安装浏览器助手
@@ -358,6 +375,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 2. 开启“开发人员模式”。
 3. 选择“加载解压缩的扩展”，目录指向项目中的 `browser_extension`。
 4. 打开 <http://127.0.0.1:8000/ui/automation> 生成六位配对码，再点击扩展完成连接。
+
+浏览器扩展的服务地址集中配置在 `browser_extension/shared/config.js`。如果修改了 `SERVICE_HOST` 或 `SERVICE_PORT`，同步修改该文件中的 `serviceBaseUrl`，然后重新加载扩展。
 
 扩展详细安装、页面授权、截图授权和模拟申请验收见 [浏览器扩展安装与本地验收](docs/browser-extension-setup.md)。
 
@@ -374,7 +393,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 | 模型设置 | <http://127.0.0.1:8000/ui/settings> |
 | 模拟招聘申请 | <http://127.0.0.1:8000/ui/mock-application> |
 | API 文档 | <http://127.0.0.1:8000/docs> |
-| 健康检查 | <http://127.0.0.1:8000/api/health> |
+| 健康检查 | <http://127.0.0.1:8000/api/health>，会检查数据库连接 |
 
 旧地址 `/ui/answer-profile` 会重定向到 `/ui/automation#common-answers`。
 
@@ -386,6 +405,14 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `LLM_API_KEY` | 模型服务 API Key | `your-api-key-here` |
 | `LLM_MODEL` | 使用的模型名称 | `your-model-name` |
 | `LLM_TIMEOUT_SECONDS` | 初始化模型配置时使用的默认请求超时；每个模型可在设置页覆盖 | `60` |
+| `LLM_RETRY_ATTEMPTS` | 超时、连接错误、429 和临时 5xx 的最大尝试次数 | `3` |
+| `LLM_RETRY_BASE_DELAY_SECONDS` | 指数退避基础等待时间 | `0.5` |
+| `LLM_RETRY_MAX_DELAY_SECONDS` | 单次重试的最长等待时间 | `4` |
+| `DATA_DIRECTORY` | 本地 SQLite 数据目录 | `data` |
+| `DATABASE_URL` | 完整数据库 URL；留空时根据数据目录自动生成 SQLite URL | `sqlite+aiosqlite:///...` |
+| `SERVICE_HOST` | Uvicorn 监听地址 | `127.0.0.1` |
+| `SERVICE_PORT` | Uvicorn 监听端口 | `8000` |
+| `SERVICE_BASE_URL` | 浏览器助手使用的本地服务基础地址 | `http://127.0.0.1:8000` |
 
 不要把包含真实密钥的 `.env` 提交到 Git。项目已经通过 `.gitignore` 忽略 `.env`、数据库、虚拟环境和本地 VS Code 配置。
 
@@ -393,7 +420,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 | 路径 | 方法 | 用途 |
 | --- | --- | --- |
-| `/api/health` | GET | 健康检查 |
+| `/api/health` | GET | 健康检查；数据库异常时返回 503 |
 | `/api/config/status` | GET | 查询模型配置状态 |
 | `/api/model-config` | GET、PUT | 查询或更新当前启用模型配置；API Key 不回显 |
 | `/api/model-configs` | GET、POST | 查询全部模型配置或新增模型配置 |
@@ -463,7 +490,14 @@ Worker 会使用本机 Microsoft Edge 打开指定的本地模拟申请页，记
 后端测试：
 
 ```powershell
-python -m pytest -q
+python -m pytest -q --cov=app --cov-report=term-missing --cov-fail-under=70
+```
+
+静态检查：
+
+```powershell
+python -m ruff check app tests migrations
+python -m pyright
 ```
 
 浏览器扩展测试与 JavaScript 语法检查：
@@ -475,6 +509,31 @@ Get-ChildItem browser_extension -Recurse -Filter *.js |
 ```
 
 测试覆盖模型客户端、多模型配置与独立密钥、模型切换、岗位导入、简历管理、简历文件解析、简历 PDF、匹配分析、匹配与来源快照、历史来源分类、自动化任务状态机、任务分页、无用事件清理、事件脱敏、投递记录语义、数据迁移、模拟申请页、Browser Worker、扩展配对与协议、BOSS/模拟页适配器、通用岗位采集、51job JSON-LD 与 DOM 兜底、字段确认、当前岗位分析、截图压缩及幂等投递等场景。
+
+当前基线：后端 239 项测试通过，应用代码语句覆盖率 74.04%；浏览器扩展 37 项测试通过。测试覆盖率为 `pytest-cov` 基于 `coverage.py` 生成的语句覆盖率，不包含 JavaScript 覆盖率。
+
+## 持续集成
+
+项目使用 GitHub Actions 执行持续集成。
+
+`.github/workflows/ci.yml` 在以下场景自动运行：
+
+- 推送到 `master` 或 `feature/**` 分支；
+- 创建或更新 Pull Request；
+
+CI 包含后端和浏览器扩展两个并行任务：
+
+- 后端任务：使用 Python 3.15 安装 `requirements-dev.txt`，执行依赖一致性检查、Python 编译检查、Ruff、Pyright 和完整 `pytest`；应用代码覆盖率不得低于 70%。
+- 浏览器扩展任务：使用 Node.js 内置测试运行器执行扩展测试，并对前端与扩展 JavaScript 执行语法检查。
+
+## 依赖更新
+
+[.github/dependabot.yml](.github/dependabot.yml) 每周一检查：
+
+- `pip` 依赖和 `requirements*.txt`
+- GitHub Actions 版本
+
+Python 小版本和补丁更新会合并成一个 Dependabot PR，主版本更新保持独立 PR。Dependabot 配置需要提交到 GitHub 默认分支 `master` 后生效。
 
 ## 安全与数据说明
 
@@ -488,8 +547,24 @@ Get-ChildItem browser_extension -Recurse -Filter *.js |
 - 页面截图仅在结构化岗位证据不足且用户已授权时捕获，一次分析最多一张；授权绑定当前模型 API origin。
 - 截图、完整页面文字、原始 JSON-LD 和模型原始响应不会持久化，任务草稿只保存标准化字段、有限证据摘要和用户确认结果。
 - 历史分析保存分析当时的简历、岗位标题、公司名称、来源平台和岗位 URL 快照；删除历史分析只删除该匹配记录，不影响关联的简历和岗位。
+- 应用日志包含随机请求 ID、任务 ID 和协议消息 ID，不记录 API Key、Cookie、认证令牌或完整页面内容。
 
 ## 修改日志
+
+### 2026-11-16
+
+#### 工程质量与可靠性
+
+- 项目 Python 版本统一为 3.15，并新增 `.python-version`。
+- 健康检查从固定返回 `healthy` 改为实际执行数据库 `SELECT 1`，数据库错误返回 503。
+- LLM 客户端增加有限重试、指数退避和 `Retry-After` 支持，只重试临时错误。
+- 增加请求 ID、任务 ID 和协议消息 ID 日志上下文。
+- 数据库 URL、数据目录、服务监听地址、端口和重试参数改为环境变量配置。
+- 浏览器扩展服务地址集中到 `browser_extension/shared/config.js`。
+- 拆分 `browser_automation.py`，消除 Repository → Service 和 API Route → API Route 反向依赖。
+- 修复任务创建时把所有 `IntegrityError` 误报为活动任务冲突的问题。
+- CI 增加 Ruff、Pyright 和 70% 覆盖率门槛，并新增 Dependabot 配置。
+- 当前验证：后端 239 项测试通过，覆盖率 74.04%；扩展 37 项测试通过；Ruff 和 Pyright 零错误。
 
 ### 2026-11-10
 

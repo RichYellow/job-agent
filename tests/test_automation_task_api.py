@@ -14,7 +14,7 @@ from app.database.models import (
     Resume,
 )
 from app.database.session import get_db
-from app.api.routes.browser_extension import get_browser_session_manager
+from app.api.dependencies import get_browser_session_manager
 from app.main import app
 from app.schemas.browser_extension import AuthorizedTabState
 from app.services.browser_session import BrowserSessionManager

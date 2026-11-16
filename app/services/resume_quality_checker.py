@@ -56,6 +56,8 @@ def _get_minimum_font_size(
 
     for page in document:
         page_data = page.get_text("dict")
+        if not isinstance(page_data, dict):
+            continue
 
         for block in page_data.get("blocks", []):
             for line in block.get("lines", []):
@@ -124,7 +126,8 @@ def analyze_resume_pdf(
         all_text_parts = []
         has_horizontal_overflow = False
 
-        for page_index, page in enumerate(document):
+        for page_index in range(document.page_count):
+            page = document.load_page(page_index)
             blocks = _get_content_blocks(page)
 
             page_text = "\n".join(

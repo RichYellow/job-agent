@@ -149,7 +149,7 @@ async def parse_job_text(
     raw_response = await client.generate(prompt)
     job_data = parse_job_response(raw_response)
 
-    updates = {
+    updates: dict[str, object] = {
         "raw_data": {
             "original_text": raw_text,
         }

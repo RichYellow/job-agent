@@ -1,4 +1,7 @@
 -r requirements.txt
 pytest
 pytest-asyncio
+pytest-cov==7.1.0
+pyright==1.1.414
 respx
+ruff==0.17.5

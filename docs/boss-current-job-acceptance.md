@@ -7,7 +7,7 @@
 1. 启动 JobPilot：
 
    ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+   .\.venv\Scripts\python.exe -m app
    ```
 
 2. 打开 `edge://extensions`，开启开发人员模式。

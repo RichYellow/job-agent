@@ -5,10 +5,10 @@ import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from app.api.dependencies import get_browser_session_manager
 from app.api.routes.browser_extension import (
     get_browser_disconnect_handler,
     get_browser_event_dispatcher,
-    get_browser_session_manager,
 )
 from app.main import app
 from app.schemas.browser_extension import AuthorizedTabState, ProtocolEnvelope

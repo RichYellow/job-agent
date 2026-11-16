@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from typing import Any
 
@@ -30,6 +31,9 @@ class OpenAICompatibleClient:
         model: str | None = None,
         api_key: str | None = None,
         timeout_seconds: float | None = None,
+        retry_attempts: int | None = None,
+        retry_base_delay_seconds: float | None = None,
+        retry_max_delay_seconds: float | None = None,
     ) -> None:
         selected_base_url = (
             base_url or settings.llm_base_url
@@ -49,6 +53,21 @@ class OpenAICompatibleClient:
             timeout_seconds
             if timeout_seconds is not None
             else settings.llm_timeout_seconds
+        )
+        self.retry_attempts = (
+            retry_attempts
+            if retry_attempts is not None
+            else settings.llm_retry_attempts
+        )
+        self.retry_base_delay = (
+            retry_base_delay_seconds
+            if retry_base_delay_seconds is not None
+            else settings.llm_retry_base_delay_seconds
+        )
+        self.retry_max_delay = (
+            retry_max_delay_seconds
+            if retry_max_delay_seconds is not None
+            else settings.llm_retry_max_delay_seconds
         )
 
     def _build_endpoint(self) -> str:
@@ -113,6 +132,24 @@ class OpenAICompatibleClient:
         )
         return mentions_format and indicates_unsupported
 
+    def _retry_delay_seconds(
+        self,
+        attempt: int,
+        response: httpx.Response | None = None,
+    ) -> float:
+        delay = min(
+            self.retry_base_delay * (2 ** (attempt - 1)),
+            self.retry_max_delay,
+        )
+        if response is not None:
+            retry_after = response.headers.get("Retry-After")
+            if retry_after:
+                try:
+                    delay = max(delay, float(retry_after))
+                except ValueError:
+                    pass
+        return min(delay, self.retry_max_delay)
+
     async def _request(
         self,
         messages: list[dict],
@@ -137,27 +174,53 @@ class OpenAICompatibleClient:
         if response_format is not None:
             payload["response_format"] = response_format
 
-        try:
-            async with httpx.AsyncClient(
-                timeout=self.timeout
-            ) as client:
-                response = await client.post(
-                    self._build_endpoint(),
-                    headers=headers,
-                    json=payload,
+        response: httpx.Response | None = None
+        for attempt in range(1, self.retry_attempts + 1):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=self.timeout
+                ) as client:
+                    response = await client.post(
+                        self._build_endpoint(),
+                        headers=headers,
+                        json=payload,
+                    )
+
+            except httpx.TimeoutException as exc:
+                if attempt < self.retry_attempts:
+                    await asyncio.sleep(
+                        self._retry_delay_seconds(attempt)
+                    )
+                    continue
+                raise LLMClientError(
+                    504,
+                    "连接模型服务超时",
+                ) from exc
+
+            except httpx.RequestError as exc:
+                if attempt < self.retry_attempts:
+                    await asyncio.sleep(
+                        self._retry_delay_seconds(attempt)
+                    )
+                    continue
+                raise LLMClientError(
+                    502,
+                    f"无法连接模型服务：{exc}",
+                ) from exc
+
+            if (
+                response.status_code in {429, 500, 502, 503, 504}
+                and attempt < self.retry_attempts
+            ):
+                await asyncio.sleep(
+                    self._retry_delay_seconds(attempt, response)
                 )
+                continue
 
-        except httpx.TimeoutException as exc:
-            raise LLMClientError(
-                504,
-                "连接模型服务超时",
-            ) from exc
+            break
 
-        except httpx.RequestError as exc:
-            raise LLMClientError(
-                502,
-                f"无法连接模型服务：{exc}",
-            ) from exc
+        if response is None:
+            raise LLMClientError(502, "模型服务没有返回响应")
 
         if response.status_code in {401, 403}:
             raise LLMClientError(

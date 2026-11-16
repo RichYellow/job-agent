@@ -22,6 +22,9 @@ def create_client(
         llm_api_key="test-api-key",
         llm_model="test-model",
         llm_timeout_seconds=5,
+        llm_retry_attempts=3,
+        llm_retry_base_delay_seconds=0,
+        llm_retry_max_delay_seconds=0,
     )
 
     return OpenAICompatibleClient(settings)
@@ -206,6 +209,52 @@ async def test_generate_does_not_retry_unrelated_bad_request() -> None:
 
     assert exc_info.value.status_code == 400
     assert route.call_count == 1
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_generate_retries_rate_limit_and_transient_server_errors() -> None:
+    """429 和临时 5xx 应进行有限重试。"""
+
+    client = create_client()
+    route = respx.post(
+        "https://example.com/v1/chat/completions"
+    )
+    route.side_effect = [
+        httpx.Response(429, json={"error": {"message": "rate limited"}}),
+        httpx.Response(503, json={"error": {"message": "temporarily unavailable"}}),
+        httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "恢复成功"}}]},
+        ),
+    ]
+
+    reply = await client.generate("你好")
+
+    assert reply == "恢复成功"
+    assert route.call_count == 3
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_generate_stops_after_retry_limit() -> None:
+    """持续 5xx 应在达到重试上限后返回错误。"""
+
+    client = create_client()
+    route = respx.post(
+        "https://example.com/v1/chat/completions"
+    ).mock(
+        return_value=httpx.Response(
+            503,
+            json={"error": {"message": "unavailable"}},
+        )
+    )
+
+    with pytest.raises(LLMClientError) as exc_info:
+        await client.generate("你好")
+
+    assert exc_info.value.status_code == 503
+    assert route.call_count == 3
 
 
 @pytest.mark.asyncio

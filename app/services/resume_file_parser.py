@@ -1,4 +1,5 @@
 from io import BytesIO
+from typing import Any
 from pathlib import Path
 
 from docx import Document
@@ -91,7 +92,7 @@ def extract_pdf_text(file_content: bytes) -> str:
     return text
 
 
-def extract_docx_embedded_text(document: Document) -> str:
+def extract_docx_embedded_text(document: Any) -> str:
     """Extract body text including content stored in Word text boxes."""
 
     paragraph_parts: dict[object, list[str]] = {}

@@ -7,7 +7,7 @@
 在项目根目录运行：
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m app
 ```
 
 打开 `http://127.0.0.1:8000/ui/automation`，确认页面显示“自动投递中心”。

@@ -1,12 +1,12 @@
-import re
-
-from markupsafe import Markup, escape
 """Generate resume PDFs with HTML, CSS, and Microsoft Edge."""
 
 import asyncio
+import re
+from copy import deepcopy
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup, escape
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
@@ -17,7 +17,6 @@ from app.schemas.resume import (
     ResumeResponse,
 )
 from app.services.resume_pdf import ResumePDFError
-from copy import deepcopy
 
 APP_DIR = Path(__file__).resolve().parent.parent
 

@@ -23,7 +23,7 @@ from app.schemas.automation_task import (
     AutomationTaskPage,
     AutomationTaskResponse,
 )
-from app.api.routes.browser_extension import get_browser_session_manager
+from app.api.dependencies import get_browser_session_manager
 from app.services.browser_automation import (
     BrowserAutomationError,
     create_current_job_model_client,
@@ -317,6 +317,11 @@ async def automation_task_action_endpoint(
             )
         elif request.action == "confirm_job":
             model_client = await create_current_job_model_client(session)
+            if request.job_fields is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="确认岗位分析需要岗位字段",
+                )
             task = await confirm_universal_job_for_task(
                 session,
                 task,

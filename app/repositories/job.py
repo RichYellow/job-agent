@@ -84,14 +84,14 @@ async def upsert_job_from_snapshot(
     job.experience_level = snapshot.experience_level
     job.education_level = snapshot.education_level
     job.status = "collected"
-    job.raw_data = {
+    raw_data = {
         "adapter_version": snapshot.adapter_version,
         "salary_text": snapshot.salary_text,
         "field_confidence": snapshot.field_confidence,
         "captured_at": snapshot.captured_at.isoformat(),
     }
     if snapshot.adapter_key == "universal":
-        job.raw_data.update(
+        raw_data.update(
             {
                 "source_domain": (urlsplit(normalized_url).hostname or "").casefold(),
                 "extraction_mode": extraction_mode or "unknown",
@@ -109,6 +109,7 @@ async def upsert_job_from_snapshot(
                 },
             }
         )
+    job.raw_data = raw_data
     await session.commit()
     await session.refresh(job)
     return job

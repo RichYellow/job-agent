@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from app.schemas.automation_task import AutomationConstraints
 from app.schemas.job_constraint import (
     ConstraintCheck,
+    ConstraintStatus,
     JobConstraintCandidate,
     JobConstraintEvaluation,
 )
@@ -39,7 +40,7 @@ def _expected(values: Iterable[str]) -> str:
 
 def _check(
     key: str,
-    status: str,
+    status: ConstraintStatus,
     expected: str | None,
     actual: str | None,
     reason: str,

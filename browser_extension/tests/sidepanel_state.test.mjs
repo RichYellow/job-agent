@@ -114,6 +114,28 @@ test("manifest and side panel expose only the approved controls", () => {
 });
 
 
+test("browser extension service address is centralized", () => {
+    const config = fs.readFileSync(
+        new URL("../shared/config.js", import.meta.url),
+        "utf8",
+    );
+    const background = fs.readFileSync(
+        new URL("../background.js", import.meta.url),
+        "utf8",
+    );
+    const sidepanel = fs.readFileSync(
+        new URL("../sidepanel.js", import.meta.url),
+        "utf8",
+    );
+
+    assert.match(config, /serviceBaseUrl/);
+    assert.match(background, /JobPilotConfig\.serviceBaseUrl/);
+    assert.match(sidepanel, /JobPilotConfig\.serviceBaseUrl/);
+    assert.equal(background.includes('const API_BASE = "http://127.0.0.1:8000"'), false);
+    assert.equal(sidepanel.includes('const API_BASE = "http://127.0.0.1:8000"'), false);
+});
+
+
 test("confident and confirmation results both expose bounded job details", () => {
     const summary = {
         title: "Python 开发工程师",

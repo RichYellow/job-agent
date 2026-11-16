@@ -7,13 +7,17 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-DATABASE_DIRECTORY = Path("data")
+from app.core.config import get_settings
+
+
+settings = get_settings()
+DATABASE_DIRECTORY: Path = settings.data_directory
 DATABASE_DIRECTORY.mkdir(
     parents=True,
     exist_ok=True,
 )
 
-DATABASE_URL = "sqlite+aiosqlite:///./data/jobpilot.db"
+DATABASE_URL = settings.resolved_database_url
 
 engine = create_async_engine(
     DATABASE_URL,

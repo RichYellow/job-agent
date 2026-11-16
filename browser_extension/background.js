@@ -1,4 +1,5 @@
 importScripts(
+    "shared/config.js",
     "shared/protocol.js",
     "shared/universal_collector.js",
     "shared/viewport_capture.js",
@@ -6,8 +7,8 @@ importScripts(
     "adapters/boss.js",
 );
 
-const API_BASE = "http://127.0.0.1:8000";
-const WS_BASE = "ws://127.0.0.1:8000";
+const API_BASE = globalThis.JobPilotConfig.serviceBaseUrl;
+const WS_BASE = globalThis.JobPilotConfig.websocketBaseUrl;
 const HEARTBEAT_INTERVAL_MS = 20_000;
 const MAX_RECONNECT_ATTEMPTS = 5;
 const AUTHORIZED_TAB_STORAGE_KEY = "jobpilotAuthorizedTab";

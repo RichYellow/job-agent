@@ -143,6 +143,22 @@ async def create_automation_task(
 
     try:
         await session.flush()
+
+    except IntegrityError as exc:
+        await session.rollback()
+
+        existing = await get_active_task_for_target(
+            session,
+            resume_id,
+            job_id,
+            mode,
+        )
+        if existing is not None:
+            raise ActiveAutomationTaskError from exc
+
+        raise
+
+    try:
         session.add(
             ApplicationTaskEvent(
                 task_id=task.id,
@@ -153,9 +169,9 @@ async def create_automation_task(
             )
         )
         await session.commit()
-    except IntegrityError as exc:
+    except Exception:
         await session.rollback()
-        raise ActiveAutomationTaskError from exc
+        raise
 
     await session.refresh(task)
     return task

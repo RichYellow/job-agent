@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - "feature/**"
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.15"
+  NODE_VERSION: "22"
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Create virtual environment
+        run: python -m venv .venv
+
+      - name: Install Python dependencies
+        run: .venv/bin/python -m pip install --disable-pip-version-check -r requirements-dev.txt
+
+      - name: Check Python dependency consistency
+        run: .venv/bin/python -m pip check
+
+      - name: Compile Python sources
+        run: .venv/bin/python -m compileall -q app tests migrations
+
+      - name: Run Ruff
+        run: .venv/bin/python -m ruff check app tests migrations
+
+      - name: Run Pyright
+        run: .venv/bin/python -m pyright
+
+      - name: Run backend tests
+        run: >-
+          .venv/bin/python -m pytest -q
+          --cov=app
+          --cov-report=term-missing
+          --cov-fail-under=70
+
+  browser-extension:
+    name: Browser extension tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Run extension tests
+        run: node --test browser_extension/tests/*.test.mjs
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          find app/static/js browser_extension -type f -name "*.js" -print0 \
+            | xargs -0 -n1 node --check
