@@ -8,25 +8,58 @@
 </head>
 <body>
     <main class="popup-shell">
-        <header>
-            <span class="eyebrow">JOBPILOT</span>
-            <h1>浏览器助手</h1>
-            <p id="connection-status">正在读取连接状态……</p>
+        <header class="popup-header">
+            <div class="brand">
+                <div class="brand-logo" aria-hidden="true">J</div>
+                <div class="brand-text">
+                    <h1>JobPilot</h1>
+                    <span class="brand-sub">浏览器助手</span>
+                </div>
+            </div>
+            <div id="connection-badge" class="status-pill" data-state="checking">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="connection-status">检查中…</span>
+            </div>
         </header>
 
-        <section id="pairing-panel">
-            <label for="pairing-code">JobPilot 配对码</label>
-            <input id="pairing-code" inputmode="numeric" maxlength="6" placeholder="6 位数字">
-            <button id="pair-button" type="button">连接 JobPilot</button>
-        </section>
+        <div class="popup-body">
+            <section id="pairing-panel" class="card">
+                <div class="card-head">
+                    <h2>连接本地服务</h2>
+                    <p>在 JobPilot「自动投递」页面生成 6 位配对码后输入下方。</p>
+                </div>
+                <div class="field">
+                    <label for="pairing-code">JobPilot 配对码</label>
+                    <input
+                        id="pairing-code"
+                        inputmode="numeric"
+                        maxlength="6"
+                        autocomplete="one-time-code"
+                        placeholder="000000"
+                    >
+                </div>
+                <button id="pair-button" class="btn btn-primary" type="button">连接 JobPilot</button>
+            </section>
 
-        <section id="authorization-panel" hidden>
-            <p id="current-tab">请打开本地模拟申请页。</p>
-            <button id="authorize-button" type="button">授权当前页面</button>
-            <button id="open-sidepanel-button" type="button" hidden>打开岗位分析侧栏</button>
-        </section>
+            <section id="authorization-panel" class="card" hidden>
+                <div class="tab-box">
+                    <span class="eyebrow">当前标签页</span>
+                    <p id="current-tab" class="tab-title">请打开需要分析的岗位详情页。</p>
+                    <p id="current-tab-host" class="tab-host" hidden></p>
+                </div>
 
-        <p id="popup-message" role="status"></p>
+                <div class="action-stack">
+                    <button id="open-sidepanel-button" class="btn btn-primary" type="button" hidden>
+                        打开岗位分析侧栏
+                    </button>
+                    <button id="authorize-button" class="btn btn-primary" type="button">
+                        授权当前页面
+                    </button>
+                </div>
+            </section>
+
+            <p id="popup-message" class="form-message" role="status"></p>
+        </div>
     </main>
     <script src="popup.js"></script>
 </body>

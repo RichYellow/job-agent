@@ -3,6 +3,12 @@
   "name": "JobPilot 浏览器助手",
   "version": "0.3.0",
   "description": "连接本地 JobPilot，读取用户授权的前程无忧、BOSS 等当前岗位页并执行受控辅助。",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": [
     "activeTab",
     "sidePanel",
@@ -19,7 +25,13 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "JobPilot 浏览器助手"
+    "default_title": "JobPilot 浏览器助手",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "side_panel": {
     "default_path": "sidepanel.html"

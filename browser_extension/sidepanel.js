@@ -5,8 +5,12 @@ const nodes = {
     analyze: document.querySelector("#analyze-button"),
     constraints: document.querySelector("#constraint-summary"),
     confirmationPanel: document.querySelector("#job-confirmation-panel"),
+    detailsDisclosure: document.querySelector("#job-details-disclosure"),
     confirmationHeading: document.querySelector("#job-details-heading"),
+    confirmationSubtitle: document.querySelector("#job-details-subtitle"),
+    evidenceHeading: document.querySelector("#evidence-heading"),
     evidenceList: document.querySelector("#job-evidence-list"),
+    confirmActionBar: document.querySelector("#confirm-action-bar"),
     confirmJob: document.querySelector("#confirm-job-button"),
     analysisPanel: document.querySelector("#analysis-panel"),
     score: document.querySelector("#match-score"),
@@ -15,9 +19,11 @@ const nodes = {
     strengths: document.querySelector("#strengths"),
     risks: document.querySelector("#risks"),
     message: document.querySelector("#message-editor"),
+    messageCount: document.querySelector("#message-count"),
     override: document.querySelector("#override-button"),
     copy: document.querySelector("#copy-button"),
     fill: document.querySelector("#fill-button"),
+    statusBanner: document.querySelector("#status-banner"),
     status: document.querySelector("#state-message"),
     error: document.querySelector("#panel-error"),
 };
@@ -29,7 +35,9 @@ const state = {
     boundTabSessionId: null,
     confirmationTaskId: null,
     confirmationOriginal: {},
+    disclosureSyncedKey: null,
     primaryAction: "analyze",
+    copyFeedbackTimer: null,
 };
 
 const confirmationInputs = Object.fromEntries(
@@ -45,6 +53,49 @@ const confidenceLabels = {
     missing: "需要确认",
     user_confirmed: "已由你确认",
 };
+
+const fieldNames = {
+    title: "岗位名称",
+    company: "公司名称",
+    location: "工作地点",
+    salary_min: "最低月薪",
+    salary_max: "最高月薪",
+    salary_text: "薪资原文",
+    experience_level: "经验要求",
+    education_level: "学历要求",
+    employment_type: "用工类型",
+    description: "职位描述",
+    requirements: "任职要求",
+};
+
+const LOADING_STATES = new Set([
+    "reading",
+    "collecting_page",
+    "capturing_viewport",
+    "extracting_job",
+    "analyzing",
+]);
+
+const OK_STATES = new Set(["ready", "recommended", "filled", "confirmed"]);
+
+const WARN_STATES = new Set([
+    "needs_job_confirmation",
+    "needs_confirmation",
+    "waiting_user",
+    "page_changed",
+    "unsupported_page",
+]);
+
+const DANGER_STATES = new Set([
+    "disconnected",
+    "not_a_job_page",
+    "session_auth_required",
+    "vision_unavailable",
+    "analysis_error",
+    "collection_error",
+    "not_recommended",
+    "error",
+]);
 
 
 async function request(path, options = {}) {
@@ -65,6 +116,23 @@ function replaceList(node, values, emptyText) {
         item.textContent = value;
         node.append(item);
     }
+}
+
+
+function stateTone(panelState) {
+    if (LOADING_STATES.has(panelState)) {
+        return "loading";
+    }
+    if (OK_STATES.has(panelState)) {
+        return "ok";
+    }
+    if (WARN_STATES.has(panelState)) {
+        return "warn";
+    }
+    if (DANGER_STATES.has(panelState)) {
+        return "danger";
+    }
+    return "idle";
 }
 
 
@@ -96,6 +164,15 @@ function stateLabel(panelState) {
 }
 
 
+function updateMessageCount() {
+    if (!nodes.messageCount) {
+        return;
+    }
+    const maxLen = nodes.message.maxLength > 0 ? nodes.message.maxLength : 500;
+    nodes.messageCount.textContent = `${nodes.message.value.length} / ${maxLen}`;
+}
+
+
 function fieldDisplayValue(field, value) {
     if (field === "requirements") {
         return Array.isArray(value) ? value.join("\n") : "";
@@ -115,12 +192,19 @@ function renderJobConfirmation(panelState) {
         if (state.task?.current_step !== "needs_job_confirmation") {
             state.confirmationTaskId = null;
             state.confirmationOriginal = {};
+            state.disclosureSyncedKey = null;
         }
         return;
     }
 
     const task = state.task;
     const required = new Set(task?.draft?.requires_confirmation || []);
+    const disclosureKey = `${task?.id || "none"}:${editable ? "edit" : "read"}`;
+    if (state.disclosureSyncedKey !== disclosureKey) {
+        state.disclosureSyncedKey = disclosureKey;
+        nodes.detailsDisclosure.open = editable;
+    }
+
     if (state.confirmationTaskId !== task?.id) {
         state.confirmationTaskId = task?.id || null;
         state.confirmationOriginal = {};
@@ -134,25 +218,50 @@ function renderJobConfirmation(panelState) {
     nodes.confirmationHeading.textContent = editable
         ? "确认岗位信息"
         : "识别到的岗位信息";
-    for (const input of Object.values(confirmationInputs)) {
+
+    const jobMeta = [job.title, job.company, job.salary_text]
+        .filter(Boolean)
+        .join(" · ");
+    nodes.confirmationSubtitle.textContent = editable
+        ? "请核对标记为“需要确认”的字段，修改后继续匹配。"
+        : (jobMeta || "点击展开核对识别字段与证据");
+
+    for (const [field, input] of Object.entries(confirmationInputs)) {
         input.readOnly = !editable;
+        input.classList.toggle("needs-attention", editable && required.has(field));
     }
 
     const evidence = job.field_evidence || {};
     for (const label of document.querySelectorAll("[data-confidence-for]")) {
         const field = label.dataset.confidenceFor;
         const confidence = evidence[field]?.confidence || "missing";
-        label.textContent = required.has(field)
+        const needsConfirm = required.has(field);
+        label.textContent = needsConfirm
             ? "需要确认"
             : (confidenceLabels[confidence] || confidence);
-        label.classList.toggle("needs-confirmation", required.has(field));
+        label.dataset.confidence = needsConfirm ? "missing" : confidence;
+        label.classList.toggle("needs-confirmation", needsConfirm);
     }
+
+    const evidenceEntries = Object.entries(evidence);
+    nodes.evidenceHeading.textContent = evidenceEntries.length
+        ? `字段证据（${evidenceEntries.length}）`
+        : "字段证据";
     nodes.evidenceList.replaceChildren();
-    for (const [field, item] of Object.entries(evidence)) {
-        const row = document.createElement("li");
-        const excerpt = item?.excerpt ? ` · ${item.excerpt}` : "";
-        row.textContent = `${field}：${confidenceLabels[item?.confidence] || item?.confidence || "未知"} · ${item?.evidence_type || "未知来源"}${excerpt}`;
-        nodes.evidenceList.append(row);
+    if (!evidenceEntries.length) {
+        const emptyRow = document.createElement("li");
+        emptyRow.textContent = "暂无字段证据记录";
+        nodes.evidenceList.append(emptyRow);
+    } else {
+        for (const [field, item] of evidenceEntries) {
+            const row = document.createElement("li");
+            const fieldLabel = fieldNames[field] || field;
+            const confLabel = confidenceLabels[item?.confidence] || item?.confidence || "未知";
+            const sourceLabel = item?.evidence_type || "未知来源";
+            const excerpt = item?.excerpt ? ` · ${item.excerpt}` : "";
+            row.textContent = `${fieldLabel}：${confLabel} · ${sourceLabel}${excerpt}`;
+            nodes.evidenceList.append(row);
+        }
     }
 }
 
@@ -165,18 +274,31 @@ function render() {
         task: state.task,
     });
     const actions = JobPilotSidePanelState.availableActions(panelState, state.task);
-    nodes.status.textContent = state.task?.current_step === "composer_unavailable"
+    const composerUnavailable = state.task?.current_step === "composer_unavailable";
+    nodes.status.textContent = composerUnavailable
         ? "请先在招聘页面亲自点击“立即沟通”，再重试填入"
         : stateLabel(panelState);
+    nodes.statusBanner.dataset.tone = composerUnavailable ? "warn" : stateTone(panelState);
+
     const retry = actions.includes("retry_analysis");
     state.primaryAction = retry ? "retry_analysis" : "analyze";
     nodes.analyze.hidden = !actions.includes("analyze") && !retry;
     nodes.analyze.textContent = retry ? "重新分析当前岗位" : "分析当前岗位";
     nodes.analyze.disabled = !nodes.resume.value;
     nodes.override.hidden = !actions.includes("generate_message");
-    nodes.confirmJob.hidden = !actions.includes("confirm_job");
+    const canConfirmJob = actions.includes("confirm_job");
+    nodes.confirmJob.hidden = !canConfirmJob;
+    nodes.confirmActionBar.hidden = !canConfirmJob;
     nodes.copy.hidden = !actions.includes("copy_message");
     nodes.fill.hidden = !actions.includes("fill_message");
+    if (!nodes.copy.hidden && nodes.fill.hidden) {
+        nodes.copy.classList.add("btn-primary");
+        nodes.copy.classList.remove("btn-secondary");
+    } else {
+        nodes.copy.classList.add("btn-secondary");
+        nodes.copy.classList.remove("btn-primary");
+    }
+
     renderJobConfirmation(panelState);
 
     const analysis = state.task?.draft?.analysis;
@@ -187,12 +309,21 @@ function render() {
     if (!analysis) {
         nodes.score.textContent = "—";
         nodes.badge.textContent = stateLabel(panelState);
+        nodes.badge.dataset.tone = stateTone(panelState);
+        updateMessageCount();
         return;
     }
     nodes.score.textContent = analysis.score ?? "—";
-    nodes.badge.textContent = analysis.recommended
-        ? "推荐"
-        : (analysis.missing_required_information?.length ? "需确认" : "暂不推荐");
+    if (analysis.recommended) {
+        nodes.badge.textContent = "推荐";
+        nodes.badge.dataset.tone = "ok";
+    } else if (analysis.missing_required_information?.length) {
+        nodes.badge.textContent = "需确认";
+        nodes.badge.dataset.tone = "warn";
+    } else {
+        nodes.badge.textContent = "暂不推荐";
+        nodes.badge.dataset.tone = "danger";
+    }
     replaceList(
         nodes.hardChecks,
         [
@@ -210,6 +341,7 @@ function render() {
     );
     if (document.activeElement !== nodes.message) {
         nodes.message.value = analysis.message_draft || "";
+        updateMessageCount();
     }
 }
 
@@ -266,6 +398,7 @@ async function refreshTask() {
         ) {
             state.task = null;
             state.boundTabSessionId = null;
+            state.disclosureSyncedKey = null;
         }
         state.connection = connection;
         if (state.task?.id) {
@@ -361,6 +494,7 @@ async function confirmCurrentJob() {
     });
     state.confirmationTaskId = null;
     state.confirmationOriginal = {};
+    state.disclosureSyncedKey = null;
     render();
 }
 
@@ -372,6 +506,15 @@ async function copyMessage() {
     }
     await navigator.clipboard.writeText(message);
     nodes.status.textContent = "消息已复制，请回到招聘页面检查并亲自发送";
+    nodes.statusBanner.dataset.tone = "ok";
+    nodes.copy.textContent = "已复制";
+    if (state.copyFeedbackTimer) {
+        window.clearTimeout(state.copyFeedbackTimer);
+    }
+    state.copyFeedbackTimer = window.setTimeout(() => {
+        nodes.copy.textContent = "复制消息";
+        state.copyFeedbackTimer = null;
+    }, 1800);
 }
 
 
@@ -389,6 +532,7 @@ async function withBusy(button, operation) {
 
 
 nodes.resume.addEventListener("change", render);
+nodes.message.addEventListener("input", updateMessageCount);
 nodes.analyze.addEventListener("click", () => withBusy(
     nodes.analyze,
     () => (
