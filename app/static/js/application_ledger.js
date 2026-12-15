@@ -57,15 +57,6 @@ const applicationSourceLabels = {
     full_auto: "全自动",
 };
 
-function escapeApplicationHtml(value) {
-    return String(value ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
-}
-
 async function requestApplicationJson(url, options = {}) {
     const response = await fetch(url, options);
     if (response.status === 204) {
@@ -126,14 +117,14 @@ function getApplicationJob(jobId) {
 function renderApplicationSelectOptions() {
     const resumeOptions = applicationState.resumes.map((resume) => (
         '<option value="' + resume.id + '">' +
-        escapeApplicationHtml(resume.resume_name) + " · " +
-        escapeApplicationHtml(resume.full_name) +
+        escapeHtml(resume.resume_name) + " · " +
+        escapeHtml(resume.full_name) +
         "</option>"
     )).join("");
     const jobOptions = applicationState.jobs.map((job) => (
         '<option value="' + job.id + '">' +
-        escapeApplicationHtml(job.title) + " · " +
-        escapeApplicationHtml(job.company) +
+        escapeHtml(job.title) + " · " +
+        escapeHtml(job.company) +
         "</option>"
     )).join("");
 
@@ -204,31 +195,31 @@ function renderApplicationCard(application) {
     const overdue = isFollowUpOverdue(application);
     const followUpText = formatApplicationDateTime(application.next_follow_up_at) + (overdue ? "（已逾期）" : "");
     const notes = application.notes
-        ? '<p class="application-card-notes">' + escapeApplicationHtml(application.notes) + "</p>"
+        ? '<p class="application-card-notes">' + escapeHtml(application.notes) + "</p>"
         : "";
     const resolvedUrl = resolveApplicationJobUrl(application, job);
     const link = resolvedUrl
-        ? '<a class="application-link" href="' + escapeApplicationHtml(resolvedUrl) + '" target="_blank" rel="noreferrer">岗位链接 ↗</a>'
+        ? '<a class="application-link" href="' + escapeHtml(resolvedUrl) + '" target="_blank" rel="noreferrer">岗位链接 ↗</a>'
         : "";
 
     return (
         '<article class="application-card" data-application-id="' + application.id + '">' +
             '<div class="application-card-body">' +
                 '<div class="application-card-heading">' +
-                    '<div><h4>' + escapeApplicationHtml(jobTitle) + '</h4>' +
-                    '<p>' + escapeApplicationHtml(company) + ' · ' + escapeApplicationHtml(resumeName) + '</p></div>' +
-                    '<span class="application-status status-' + escapeApplicationHtml(normalizedStatus) + '">' + escapeApplicationHtml(statusLabel) + '</span>' +
+                    '<div><h4>' + escapeHtml(jobTitle) + '</h4>' +
+                    '<p>' + escapeHtml(company) + ' · ' + escapeHtml(resumeName) + '</p></div>' +
+                    '<span class="application-status status-' + escapeHtml(normalizedStatus) + '">' + escapeHtml(statusLabel) + '</span>' +
                 '</div>' +
                 '<div class="application-card-grid">' +
-                    '<div><span>来源</span><strong>' + escapeApplicationHtml(sourceLabel) + '</strong></div>' +
-                    '<div><span>投递渠道</span><strong>' + escapeApplicationHtml(application.channel) + '</strong></div>' +
-                    '<div><span>投递时间</span><strong>' + escapeApplicationHtml(formatApplicationDateTime(application.applied_at)) + '</strong></div>' +
-                    '<div' + (overdue ? ' class="is-overdue"' : '') + '><span>下次跟进</span><strong>' + escapeApplicationHtml(followUpText) + '</strong></div>' +
+                    '<div><span>来源</span><strong>' + escapeHtml(sourceLabel) + '</strong></div>' +
+                    '<div><span>投递渠道</span><strong>' + escapeHtml(application.channel) + '</strong></div>' +
+                    '<div><span>投递时间</span><strong>' + escapeHtml(formatApplicationDateTime(application.applied_at)) + '</strong></div>' +
+                    '<div' + (overdue ? ' class="is-overdue"' : '') + '><span>下次跟进</span><strong>' + escapeHtml(followUpText) + '</strong></div>' +
                 '</div>' +
                 notes +
             '</div>' +
             '<footer class="application-card-footer">' +
-                '<span>更新于 ' + escapeApplicationHtml(formatApplicationDateTime(application.updated_at)) + '</span>' +
+                '<span>更新于 ' + escapeHtml(formatApplicationDateTime(application.updated_at)) + '</span>' +
                 '<div class="application-card-actions">' +
                     link +
                     '<button class="application-action" type="button" data-action="edit">编辑</button>' +
@@ -270,7 +261,7 @@ function renderApplicationListSummary(filteredCount) {
         : "";
     applicationNodes.listSummary.hidden = false;
     applicationNodes.listSummary.innerHTML =
-        "<span>" + escapeApplicationHtml(label) + "</span>" + clearButton;
+        "<span>" + escapeHtml(label) + "</span>" + clearButton;
 }
 
 function renderApplicationList() {
@@ -386,7 +377,7 @@ async function loadApplicationPageData() {
         renderApplicationStatistics();
         renderApplicationList();
     } catch (error) {
-        applicationNodes.list.innerHTML = '<div class="error-state">加载失败：' + escapeApplicationHtml(error.message) + '</div>';
+        applicationNodes.list.innerHTML = '<div class="error-state">加载失败：' + escapeHtml(error.message) + '</div>';
     }
 }
 

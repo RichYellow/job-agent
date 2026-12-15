@@ -240,12 +240,9 @@ async def test_preview_resume_supports_three_templates(
     assert invalid_response.status_code == 422
 
 
-def test_layout_plan_section_order_and_safe_line_height():
-    from app.schemas.resume import ResumeCreate, ResumeLayoutPlan
-    from app.services.resume_html_pdf import (
-        build_layout_override_css,
-        build_resume_html,
-    )
+def test_custom_section_order_and_minimal_template_html():
+    from app.schemas.resume import ResumeCreate
+    from app.services.resume_html_pdf import build_resume_html
 
     resume = ResumeCreate(
         resume_name="动态顺序测试",
@@ -262,10 +259,9 @@ def test_layout_plan_section_order_and_safe_line_height():
         ],
     )
 
-    plan = ResumeLayoutPlan(
+    html = build_resume_html(
+        resume,
         template="minimal",
-        density="compact",
-        spacing_scale=0.75,
         section_order=[
             "project_experience",
             "skills",
@@ -273,13 +269,8 @@ def test_layout_plan_section_order_and_safe_line_height():
             "summary",
             "work_experience",
         ],
-        highlighted_project_indexes=[0],
-        optimized_resume=resume,
     )
-
-    html = build_resume_html(resume, layout_plan=plan)
     assert 'class="template-minimal"' in html
-    assert "project-entry is-highlighted" in html
     assert "break-inside: avoid-page;" in html
 
     body_html = html.split("<main", 1)[1]
@@ -288,11 +279,6 @@ def test_layout_plan_section_order_and_safe_line_height():
     )
     assert body_html.index("section-skills") < body_html.index(
         "section-education"
-    )
-
-    override_css = build_layout_override_css(plan)
-    assert "line-height: 1.340" in override_css or (
-        "line-height: 1.3" in override_css
     )
 
 
@@ -379,11 +365,11 @@ async def test_persist_layout_settings_theme_photo_and_order(
     )
     assert bad_color_response.status_code == 422
 
-    # 验证 AI 审核脱敏时绝不泄露原始照片数据
+    # 验证隐藏照片时预览与导出不包含照片数据
     resume_obj = ResumeCreate.model_validate(patch_response.json())
-    redacted_html = build_resume_html(
+    hidden_photo_html = build_resume_html(
         resume_obj,
-        redact_private_data=True,
+        show_photo=False,
     )
-    assert "photo-redacted" in redacted_html
-    assert sample_photo not in redacted_html
+    assert "resume-header has-photo" not in hidden_photo_html
+    assert sample_photo not in hidden_photo_html

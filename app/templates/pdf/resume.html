@@ -7,7 +7,6 @@
     <style>
         {{ pdf_css | safe }}
         {{ theme_css | safe }}
-        {{ layout_css | safe }}
     </style>
 </head>
 
@@ -57,11 +56,7 @@
 
         {% if show_photo %}
         <div class="header-photo photo-{{ photo_shape }}">
-            {% if photo_redacted %}
-            <div class="photo-redacted" aria-hidden="true">照片已脱敏</div>
-            {% else %}
             <img src="{{ photo_data_url }}" alt="">
-            {% endif %}
         </div>
         {% endif %}
     </header>
@@ -179,7 +174,7 @@
             <h2 class="section-title"><span>项目经历</span></h2>
             <div class="section-body">
                 {% for item in resume.project_experience %}
-                <article class="resume-entry project-entry{% if loop.index0 in highlighted_project_indexes %} is-highlighted{% endif %}">
+                <article class="resume-entry project-entry">
                     <div class="entry-heading">
                         <div class="entry-title-group">
                             <h3>{{ item.name }}</h3>

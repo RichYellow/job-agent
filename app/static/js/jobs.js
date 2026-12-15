@@ -407,40 +407,12 @@ function renderJobListSummary(filteredCount) {
 }
 
 function renderJobPagination(total, totalPages) {
-    if (!total) {
-        jobPagination.hidden = true;
-        jobPagination.innerHTML = "";
-        return;
-    }
-
-    const page = jobState.page;
-
-    jobPagination.hidden = false;
-    jobPagination.innerHTML = `
-        <span>
-            第 ${page} / ${totalPages} 页 · 共 ${total} 条
-        </span>
-
-        <div class="pagination-actions">
-            <button
-                class="button button-secondary"
-                type="button"
-                data-job-page="${page - 1}"
-                ${page <= 1 ? "disabled" : ""}
-            >
-                上一页
-            </button>
-
-            <button
-                class="button button-secondary"
-                type="button"
-                data-job-page="${page + 1}"
-                ${page >= totalPages ? "disabled" : ""}
-            >
-                下一页
-            </button>
-        </div>
-    `;
+    renderPagination(jobPagination, {
+        page: jobState.page,
+        totalPages,
+        total,
+        pageAttr: "data-job-page",
+    });
 }
 
 function renderJobPage(page = jobState.page) {

@@ -64,6 +64,48 @@ function escapeHtml(value) {
         .replaceAll("'", "&#039;");
 }
 
+function renderPagination(
+    container,
+    { page, totalPages, total, pageAttr }
+) {
+    if (!container) {
+        return;
+    }
+
+    if (!total) {
+        container.hidden = true;
+        container.innerHTML = "";
+        return;
+    }
+
+    container.hidden = false;
+    container.innerHTML = `
+        <span>
+            第 ${page} / ${totalPages} 页 · 共 ${total} 条
+        </span>
+
+        <div class="pagination-actions">
+            <button
+                class="button button-secondary"
+                type="button"
+                ${pageAttr}="${page - 1}"
+                ${page <= 1 ? "disabled" : ""}
+            >
+                上一页
+            </button>
+
+            <button
+                class="button button-secondary"
+                type="button"
+                ${pageAttr}="${page + 1}"
+                ${page >= totalPages ? "disabled" : ""}
+            >
+                下一页
+            </button>
+        </div>
+    `;
+}
+
 function formatDate(value) {
     if (!value) {
         return "暂无时间";

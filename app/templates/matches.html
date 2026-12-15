@@ -109,21 +109,6 @@
                         <input id="constraint-match-threshold" type="number" min="0" max="100" value="70">
                         <small class="field-hint">硬性约束全通过后，匹配分达到此值才会自动生成首句消息。</small>
                     </label>
-                    <label class="field">
-                        <span>远程要求</span>
-                        <select id="constraint-remote">
-                            <option value="">不限</option>
-                            <option value="remote">远程</option>
-                            <option value="hybrid">混合</option>
-                            <option value="onsite">现场</option>
-                        </select>
-                        <small class="field-hint">当前仅保存配置，暂未参与硬性过滤。</small>
-                    </label>
-                    <label class="field">
-                        <span>发布时间范围（天）</span>
-                        <input id="constraint-days" type="number" min="1" placeholder="留空不限">
-                        <small class="field-hint">当前仅保存配置，暂未参与硬性过滤。</small>
-                    </label>
                 </div>
 
                 <div class="automation-constraint-footer">
@@ -436,28 +421,10 @@
             ></section>
         </article>
     </section>
-
-    <!-- 常用回答暂时隐藏；功能和数据接口保留，需要时移除此 hidden 属性。 -->
-    <section
-        id="common-answers"
-        class="automation-answers"
-        hidden
-    >
-        <header class="settings-header">
-            <span class="feature-tag">常用回答模板</span>
-            <h2>常用回答</h2>
-            <p>简历中已有的信息优先从简历读取；这里只保存额外确认的信息，敏感字段仍需人工处理。</p>
-        </header>
-        <div id="answer-profile-message" class="form-message settings-message"></div>
-        <div id="answer-profile-list" class="answer-profile-list">
-            <div class="loading-state">正在加载常用回答……</div>
-        </div>
-    </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='js/settings.js') }}"></script>
-<script src="{{ url_for('static', path='js/automation.js') }}?v=20261215-pagination-right"></script>
-<script src="{{ url_for('static', path='/js/matches.js') }}?v=20261215-pagination-right"></script>
+<script src="{{ url_for('static', path='js/automation.js') }}?v=20261215-reduce-bloat"></script>
+<script src="{{ url_for('static', path='/js/matches.js') }}?v=20261215-reduce-bloat"></script>
 {% endblock %}

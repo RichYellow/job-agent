@@ -86,15 +86,6 @@ const automationReasonLabels = {
     composer_unavailable: "未找到消息输入框",
 };
 
-function escapeAutomationHtml(value) {
-    return String(value ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
-}
-
 async function requestAutomationJson(url, options = {}) {
     const response = await fetch(url, options);
     const payload = await response.json().catch(() => ({}));
@@ -121,18 +112,19 @@ function optionalAutomationNumber(selector) {
 }
 
 function buildAutomationConstraints() {
+    const previous = automationState.constraints || {};
     return {
         include_keywords: splitAutomationList(document.querySelector("#constraint-include")?.value),
         exclude_keywords: splitAutomationList(document.querySelector("#constraint-exclude")?.value),
         locations: splitAutomationList(document.querySelector("#constraint-locations")?.value),
-        remote_preference: document.querySelector("#constraint-remote")?.value || null,
+        remote_preference: previous.remote_preference ?? null,
         salary_min: optionalAutomationNumber("#constraint-salary-min"),
         salary_max: optionalAutomationNumber("#constraint-salary-max"),
         experience_levels: splitAutomationList(document.querySelector("#constraint-experience")?.value),
         education_levels: splitAutomationList(document.querySelector("#constraint-education")?.value),
         employment_types: splitAutomationList(document.querySelector("#constraint-employment")?.value),
         company_blacklist: splitAutomationList(document.querySelector("#constraint-companies")?.value),
-        posted_within_days: optionalAutomationNumber("#constraint-days"),
+        posted_within_days: previous.posted_within_days ?? null,
         match_threshold: Number(document.querySelector("#constraint-match-threshold")?.value || 70),
     };
 }
@@ -189,14 +181,12 @@ function renderAutomationConstraints(constraints) {
     document.querySelector("#constraint-include").value = (constraints.include_keywords || []).join(", ");
     document.querySelector("#constraint-exclude").value = (constraints.exclude_keywords || []).join(", ");
     document.querySelector("#constraint-locations").value = (constraints.locations || []).join(", ");
-    document.querySelector("#constraint-remote").value = constraints.remote_preference || "";
     document.querySelector("#constraint-salary-min").value = constraints.salary_min ?? "";
     document.querySelector("#constraint-salary-max").value = constraints.salary_max ?? "";
     document.querySelector("#constraint-experience").value = (constraints.experience_levels || []).join(", ");
     document.querySelector("#constraint-education").value = (constraints.education_levels || []).join(", ");
     document.querySelector("#constraint-employment").value = (constraints.employment_types || []).join(", ");
     document.querySelector("#constraint-companies").value = (constraints.company_blacklist || []).join(", ");
-    document.querySelector("#constraint-days").value = constraints.posted_within_days ?? "";
     document.querySelector("#constraint-match-threshold").value = constraints.match_threshold ?? 70;
     updateConstraintSummary(constraints);
 }
@@ -269,9 +259,9 @@ function renderBrowserConnectionStatus() {
     if (authorizedTab) {
         const modeLabel = authorizedTab.adapter_key || authorizedTab.collector_key || "universal";
         automationNodes.authorizedTab.innerHTML =
-            "<strong>" + escapeAutomationHtml(authorizedTab.title || "未命名页面") + "</strong>" +
-            "<span>" + escapeAutomationHtml(authorizedTab.url) + "</span>" +
-            "<small>采集/适配模式：" + escapeAutomationHtml(modeLabel) + "</small>";
+            "<strong>" + escapeHtml(authorizedTab.title || "未命名页面") + "</strong>" +
+            "<span>" + escapeHtml(authorizedTab.url) + "</span>" +
+            "<small>采集/适配模式：" + escapeHtml(modeLabel) + "</small>";
     } else {
         automationNodes.authorizedTab.textContent = "请在扩展弹窗中授权当前招聘岗位页";
     }
@@ -399,13 +389,13 @@ function renderAutomationTasks() {
             : (task.target_url || "尚未识别具体岗位");
         return (
             '<article class="automation-task-card" data-task-id="' + task.id + '">' +
-                '<div class="automation-task-heading"><div><h4>' + escapeAutomationHtml(jobLabel) + '</h4><p>' + escapeAutomationHtml(mode) + '</p></div>' +
-                '<span class="automation-task-status">' + escapeAutomationHtml(automationStatusLabels[task.status] || task.status) + '</span></div>' +
+                '<div class="automation-task-heading"><div><h4>' + escapeHtml(jobLabel) + '</h4><p>' + escapeHtml(mode) + '</p></div>' +
+                '<span class="automation-task-status">' + escapeHtml(automationStatusLabels[task.status] || task.status) + '</span></div>' +
                 '<div class="automation-task-meta">' +
-                    '<div><span>使用简历</span><strong>' + escapeAutomationHtml(resume?.resume_name || "未知简历") + '</strong></div>' +
-                    '<div><span>当前步骤</span><strong>' + escapeAutomationHtml(stepLabel) + '</strong></div>' +
-                    '<div><span>匹配评分</span><strong>' + escapeAutomationHtml(scoreLabel) + '</strong></div>' +
-                    '<div><span>等待原因</span><strong>' + escapeAutomationHtml(reasonText) + '</strong></div>' +
+                    '<div><span>使用简历</span><strong>' + escapeHtml(resume?.resume_name || "未知简历") + '</strong></div>' +
+                    '<div><span>当前步骤</span><strong>' + escapeHtml(stepLabel) + '</strong></div>' +
+                    '<div><span>匹配评分</span><strong>' + escapeHtml(scoreLabel) + '</strong></div>' +
+                    '<div><span>等待原因</span><strong>' + escapeHtml(reasonText) + '</strong></div>' +
                 '</div>' +
                 '<div class="automation-task-actions">' + actions.join("") + '</div>' +
             '</article>'
@@ -415,28 +405,12 @@ function renderAutomationTasks() {
 }
 
 function renderAutomationTaskPagination() {
-    if (!automationNodes.taskPagination) {
-        return;
-    }
-    if (automationState.taskTotal === 0) {
-        automationNodes.taskPagination.hidden = true;
-        automationNodes.taskPagination.innerHTML = "";
-        return;
-    }
-    const page = automationState.taskPage;
-    const totalPages = automationState.taskTotalPages;
-    automationNodes.taskPagination.hidden = false;
-    automationNodes.taskPagination.innerHTML =
-        '<span>第 ' + page + ' / ' + totalPages + ' 页 · 共 ' +
-            automationState.taskTotal + ' 条</span>' +
-        '<div class="pagination-actions">' +
-            '<button class="button button-secondary" type="button" data-task-page="' +
-                (page - 1) + '" ' + (page <= 1 ? "disabled" : "") +
-            '>上一页</button>' +
-            '<button class="button button-secondary" type="button" data-task-page="' +
-                (page + 1) + '" ' + (page >= totalPages ? "disabled" : "") +
-            '>下一页</button>' +
-        '</div>';
+    renderPagination(automationNodes.taskPagination, {
+        page: automationState.taskPage,
+        totalPages: automationState.taskTotalPages,
+        total: automationState.taskTotal,
+        pageAttr: "data-task-page",
+    });
 }
 
 function applyAutomationTaskPage(taskPage) {
@@ -466,7 +440,7 @@ async function loadAutomationTasks(page = automationState.taskPage) {
     } catch (error) {
         automationNodes.taskList.innerHTML =
             '<div class="error-state">加载失败：' +
-            escapeAutomationHtml(error.message) +
+            escapeHtml(error.message) +
             "</div>";
         if (automationNodes.taskPagination) {
             automationNodes.taskPagination.hidden = true;
@@ -524,10 +498,10 @@ function renderAutomationEvents(events, taskId) {
     automationNodes.eventBackdrop.hidden = false;
     automationNodes.eventList.innerHTML =
         '<div class="automation-event-heading"><div><h4 id="automation-event-title">分析记录 #' +
-        escapeAutomationHtml(taskId) +
+        escapeHtml(taskId) +
         ' 事件</h4><p>按发生顺序展示，敏感信息已脱敏。</p></div><button class="button button-secondary" type="button" data-close-events aria-label="关闭任务事件">关闭</button></div>' +
         events.map((event) => (
-            '<div class="automation-event-item"><strong>#' + event.sequence + ' ' + escapeAutomationHtml(event.event_type) + '</strong><p>' + escapeAutomationHtml(event.message || "无说明") + '</p></div>'
+            '<div class="automation-event-item"><strong>#' + event.sequence + ' ' + escapeHtml(event.event_type) + '</strong><p>' + escapeHtml(event.message || "无说明") + '</p></div>'
         )).join("");
     automationNodes.eventList.querySelector("[data-close-events]")?.focus();
 }
@@ -558,7 +532,7 @@ async function loadAutomationData() {
         applyAutomationTaskPage(results[2]);
         renderAutomationTasks();
     } catch (error) {
-        automationNodes.taskList.innerHTML = '<div class="error-state">加载失败：' + escapeAutomationHtml(error.message) + '</div>';
+        automationNodes.taskList.innerHTML = '<div class="error-state">加载失败：' + escapeHtml(error.message) + '</div>';
     }
 }
 

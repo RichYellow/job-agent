@@ -62,14 +62,9 @@ from app.services.resume_tailor import (
     tailor_resume,
 )
 from app.services.resume_html_pdf import (
+    ResumePDFError,
     build_resume_html,
     generate_resume_html_pdf,
-)
-from app.services.resume_pdf import ResumePDFError
-
-from app.services.resume_layout_agent import (
-    ResumeLayoutAgentError,
-    generate_ai_formatted_resume,
 )
 
 router = APIRouter(
@@ -395,99 +390,6 @@ async def download_resume_pdf_endpoint(
         headers={
             "Content-Disposition": content_disposition,
             "Content-Length": str(len(pdf_bytes)),
-        },
-    )
-
-@router.get(
-    "/{resume_id}/ai-pdf",
-    response_class=StreamingResponse,
-)
-async def download_ai_resume_pdf_endpoint(
-    resume_id: int,
-    template: ResumeTemplateName | None = Query(
-        default=None
-    ),
-    session: AsyncSession = Depends(get_db),
-) -> StreamingResponse:
-    """Generate an AI-designed and reviewed resume PDF."""
-
-    resume = await get_resume_by_id(
-        session,
-        resume_id,
-    )
-
-    if resume is None:
-        raise HTTPException(
-            status_code=404,
-            detail="简历不存在",
-        )
-
-    model_config = await get_default_model_config(
-        session
-    )
-
-    if model_config is None:
-        raise HTTPException(
-            status_code=404,
-            detail="默认模型配置不存在",
-        )
-
-    settings = get_settings()
-
-    client = create_openai_client(settings, model_config)
-
-    try:
-        result = await generate_ai_formatted_resume(
-            resume=resume,
-            client=client,
-            max_iterations=3,
-            template=template,
-        )
-
-    except ResumeLayoutAgentError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=str(exc),
-        ) from exc
-
-    download_name = (
-        f"{resume.resume_name or 'JobPilot简历'}"
-        f"-AI智能排版.pdf"
-    )
-
-    encoded_name = quote(
-        download_name,
-        safe="",
-    )
-
-    content_disposition = (
-        f'attachment; '
-        f'filename="jobpilot-ai-resume-{resume.id}.pdf"; '
-        f"filename*=UTF-8''{encoded_name}"
-    )
-
-    return StreamingResponse(
-        BytesIO(result.pdf_bytes),
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": (
-                content_disposition
-            ),
-            "Content-Length": str(
-                len(result.pdf_bytes)
-            ),
-            "X-Resume-AI-Passed": str(
-                result.passed
-            ).lower(),
-            "X-Resume-AI-Score": str(
-                result.review.score
-            ),
-            "X-Resume-AI-Iterations": str(
-                result.iteration_count
-            ),
-            "X-Resume-Page-Count": str(
-                result.metrics.page_count
-            ),
         },
     )
 

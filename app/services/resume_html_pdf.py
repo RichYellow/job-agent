@@ -2,7 +2,7 @@
 
 import asyncio
 import re
-from copy import deepcopy
+from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
@@ -16,13 +16,15 @@ from app.database.models import Resume
 from app.schemas.resume import (
     HEX_COLOR_PATTERN,
     ResumeCreate,
-    ResumeLayoutPlan,
     ResumeLayoutSettings,
     ResumePhotoShape,
     ResumeResponse,
     ResumeTemplateName,
 )
-from app.services.resume_pdf import ResumePDFError
+
+
+class ResumePDFError(Exception):
+    """Raised when a resume HTML preview or PDF cannot be generated."""
 
 APP_DIR = Path(__file__).resolve().parent.parent
 
@@ -153,55 +155,9 @@ def extract_layout_settings(
     return ResumeLayoutSettings()
 
 
-def mask_private_value(
-    value: str | None,
-) -> str | None:
-    """Mask text while approximately preserving its length."""
-
-    if not value:
-        return value
-
-    return "".join(
-        character
-        if character in {"@", ".", "-", "_", " "}
-        else "*"
-        for character in value
-    )
-
-
-def redact_resume_data(
-    resume_data: dict,
-) -> dict:
-    """Remove private information from an AI review copy."""
-
-    redacted_data = deepcopy(resume_data)
-
-    redacted_data["resume_name"] = "脱敏审核简历"
-    redacted_data["full_name"] = mask_private_value(
-        redacted_data.get("full_name")
-    )
-    redacted_data["phone"] = mask_private_value(
-        redacted_data.get("phone")
-    )
-    redacted_data["email"] = mask_private_value(
-        redacted_data.get("email")
-    )
-    redacted_data["location"] = mask_private_value(
-        redacted_data.get("location")
-    )
-    redacted_data["raw_text"] = None
-
-    raw_settings = redacted_data.get("layout_settings")
-    if isinstance(raw_settings, dict):
-        raw_settings["photo_data_url"] = None
-
-    return redacted_data
-
-
 def resolve_section_order(
     resume_data: dict,
-    layout_plan: ResumeLayoutPlan | None = None,
-    custom_order: list[str] | None = None,
+    custom_order: Sequence[str] | None = None,
 ) -> list[str]:
     """Determine the display order of resume sections."""
 
@@ -225,19 +181,12 @@ def resolve_section_order(
         ]
     )
 
-    preferred_order: list[str] | None = None
-
-    if custom_order:
-        preferred_order = list(custom_order)
-    elif layout_plan is not None and layout_plan.section_order:
-        preferred_order = list(layout_plan.section_order)
-
-    if not preferred_order:
+    if not custom_order:
         return default_order
 
     ordered: list[str] = []
 
-    for section_name in preferred_order:
+    for section_name in custom_order:
         if (
             section_name in ALL_RESUME_SECTIONS
             and section_name not in ordered
@@ -288,111 +237,6 @@ def parse_skill_groups(
         return None
 
     return parsed
-
-
-def build_layout_override_css(
-    layout_plan: ResumeLayoutPlan | None,
-) -> str:
-    """Build safe CSS overrides from an AI layout plan."""
-
-    if layout_plan is None:
-        return ""
-
-    density_factors = {
-        "compact": 0.86,
-        "standard": 1.0,
-        "comfortable": 1.08,
-    }
-
-    density_factor = density_factors[
-        layout_plan.density
-    ]
-
-    spacing_factor = max(
-        0.74,
-        min(
-            1.18,
-            layout_plan.spacing_scale * density_factor,
-        ),
-    )
-
-    font_scale = layout_plan.font_scale
-
-    body_font_size = max(8.5, 9.1 * font_scale)
-    summary_font_size = max(8.6, 9.2 * font_scale)
-    small_font_size = max(8.5, 8.6 * font_scale)
-    title_font_size = max(9.3, 9.9 * font_scale)
-    section_title_size = max(9.8, 10.5 * font_scale)
-
-    # 限制行高在舒适阅读范围内，防止压缩模式导致上下行文字重叠
-    body_line_height = max(
-        1.34,
-        min(1.56, 1.46 * (0.72 + 0.28 * spacing_factor)),
-    )
-    summary_line_height = max(
-        1.36,
-        min(1.58, 1.50 * (0.72 + 0.28 * spacing_factor)),
-    )
-
-    return f"""
-        .resume-header h1 {{
-            font-size: {18.5 * font_scale:.2f}pt;
-        }}
-
-        .resume-section {{
-            margin-top: {13 * spacing_factor:.2f}px;
-        }}
-
-        body.template-minimal .resume-section {{
-            padding-top: {12 * spacing_factor:.2f}px;
-        }}
-
-        body.template-minimal .resume-header + .resume-section {{
-            padding-top: 0;
-        }}
-
-        .section-title {{
-            font-size: {section_title_size:.2f}pt;
-            margin-bottom: {7 * spacing_factor:.2f}px;
-        }}
-
-        .resume-entry {{
-            margin-bottom: {10 * spacing_factor:.2f}px;
-        }}
-
-        .entry-heading {{
-            margin-bottom: {2.5 * spacing_factor:.2f}px;
-        }}
-
-        .entry-heading h3 {{
-            font-size: {title_font_size:.2f}pt;
-        }}
-
-        .summary-text {{
-            font-size: {summary_font_size:.2f}pt;
-            line-height: {summary_line_height:.3f};
-        }}
-
-        .entry-description,
-        .achievement-list,
-        .skill-group-item,
-        body.template-professional .skill-list,
-        body.template-minimal .skill-list {{
-            font-size: {body_font_size:.2f}pt;
-            line-height: {body_line_height:.3f};
-        }}
-
-        .contact-list,
-        .entry-date,
-        .technology-list,
-        body.template-modern .skill-item {{
-            font-size: {small_font_size:.2f}pt;
-        }}
-
-        .achievement-list li {{
-            margin: {2.5 * spacing_factor:.2f}px 0;
-        }}
-    """
 
 
 def normalize_highlight_keywords(
@@ -478,8 +322,6 @@ def highlight_text(
 def build_resume_html(
     resume: ResumeSource,
     *,
-    redact_private_data: bool = False,
-    layout_plan: ResumeLayoutPlan | None = None,
     highlight_keywords: list[str] | None = None,
     template: str | None = None,
     accent_color: str | None = None,
@@ -505,11 +347,6 @@ def build_resume_html(
 
         has_saved_photo = bool(saved_settings.photo_data_url)
 
-        if redact_private_data:
-            resume_data = redact_resume_data(
-                resume_data
-            )
-
         pdf_css = CSS_PATH.read_text(
             encoding="utf-8"
         )
@@ -517,11 +354,7 @@ def build_resume_html(
         selected_template = normalize_template_name(
             template
             if template is not None
-            else (
-                layout_plan.template
-                if layout_plan is not None
-                else saved_settings.template
-            )
+            else saved_settings.template
         )
 
         resolved_accent = (
@@ -533,23 +366,14 @@ def build_resume_html(
             resolved_accent
         )
 
-        layout_css = build_layout_override_css(
-            layout_plan
-        )
-
         effective_custom_order = (
             section_order
             if section_order is not None
-            else (
-                None
-                if layout_plan is not None
-                else saved_settings.section_order
-            )
+            else saved_settings.section_order
         )
 
         resolved_section_order = resolve_section_order(
             resume_data=resume_data,
-            layout_plan=layout_plan,
             custom_order=effective_custom_order,
         )
 
@@ -562,25 +386,16 @@ def build_resume_html(
         should_render_photo = bool(
             resolved_show_photo and has_saved_photo
         )
-        photo_redacted = bool(
-            should_render_photo and redact_private_data
-        )
         safe_photo_url = (
-            None
-            if photo_redacted or not should_render_photo
-            else saved_settings.photo_data_url
+            saved_settings.photo_data_url
+            if should_render_photo
+            else None
         )
 
         resolved_photo_shape: ResumePhotoShape = (
             photo_shape
             if photo_shape in ("rect", "rounded")
             else saved_settings.photo_shape
-        )
-
-        highlighted_project_indexes = set(
-            layout_plan.highlighted_project_indexes
-            if layout_plan is not None
-            else []
         )
 
         skill_groups = parse_skill_groups(
@@ -609,15 +424,12 @@ def build_resume_html(
             resume=resume_data,
             pdf_css=pdf_css,
             theme_css=theme_css,
-            layout_css=layout_css,
             template_name=selected_template,
             section_order=resolved_section_order,
-            highlighted_project_indexes=highlighted_project_indexes,
             skill_groups=skill_groups,
             highlight_keywords=safe_highlight_keywords,
             highlight_text=highlight_text,
             show_photo=should_render_photo,
-            photo_redacted=photo_redacted,
             photo_data_url=safe_photo_url,
             photo_shape=resolved_photo_shape,
         )
@@ -694,8 +506,6 @@ def render_pdf_with_edge(html: str) -> bytes:
 async def generate_resume_html_pdf(
     resume: ResumeSource,
     *,
-    redact_private_data: bool = False,
-    layout_plan: ResumeLayoutPlan | None = None,
     highlight_keywords: list[str] | None = None,
     template: str | None = None,
     accent_color: str | None = None,
@@ -707,8 +517,6 @@ async def generate_resume_html_pdf(
 
     html = build_resume_html(
         resume,
-        redact_private_data=redact_private_data,
-        layout_plan=layout_plan,
         highlight_keywords=highlight_keywords,
         template=template,
         accent_color=accent_color,

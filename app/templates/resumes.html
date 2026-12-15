@@ -622,7 +622,7 @@
                             </div>
 
                             <small class="photo-help">
-                                自动裁为 5:7 证件照比例，AI 审核时自动脱敏
+                                自动裁为 5:7 证件照比例，仅保存在本机
                             </small>
                         </div>
                     </div>
@@ -670,6 +670,9 @@
 
 {% block scripts %}
 <script
-    src="{{ url_for('static', path='/js/resumes.js') }}?v=20261215-workbench-v1"
+    src="{{ url_for('static', path='/js/resume_preview.js') }}?v=20261215-reduce-bloat"
+></script>
+<script
+    src="{{ url_for('static', path='/js/resumes.js') }}?v=20261215-reduce-bloat"
 ></script>
 {% endblock %}

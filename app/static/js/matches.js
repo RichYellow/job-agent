@@ -806,42 +806,12 @@ function createHistoryItem(match) {
 }
 
 function renderMatchHistoryPagination(totalPages) {
-    const total = matchHistoryState.matches.length;
-
-    if (!total) {
-        matchHistoryPagination.hidden = true;
-        matchHistoryPagination.innerHTML = "";
-        return;
-    }
-
-    const page = matchHistoryState.page;
-
-    matchHistoryPagination.hidden = false;
-    matchHistoryPagination.innerHTML = `
-        <span>
-            第 ${page} / ${totalPages} 页 · 共 ${total} 条
-        </span>
-
-        <div class="pagination-actions">
-            <button
-                class="button button-secondary"
-                type="button"
-                data-match-history-page="${page - 1}"
-                ${page <= 1 ? "disabled" : ""}
-            >
-                上一页
-            </button>
-
-            <button
-                class="button button-secondary"
-                type="button"
-                data-match-history-page="${page + 1}"
-                ${page >= totalPages ? "disabled" : ""}
-            >
-                下一页
-            </button>
-        </div>
-    `;
+    renderPagination(matchHistoryPagination, {
+        page: matchHistoryState.page,
+        totalPages,
+        total: matchHistoryState.matches.length,
+        pageAttr: "data-match-history-page",
+    });
 }
 
 function matchTimestamp(match) {

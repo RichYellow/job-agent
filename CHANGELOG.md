@@ -2,6 +2,22 @@
 
 本文件记录 JobPilot 的阶段性功能更新与重要改动；更细粒度的代码变更可直接查看 Git 提交历史。
 
+## 2026-12-15
+
+### 业务架构收敛与核心工作流完善
+
+- **智能匹配与浏览器助手合并**（`2cafc7a`、`c117022`）：移除独立侧栏「自动投递」入口与实验性全自动表单，将「库内匹配与定制」与「浏览器插件助手」整合进 `/ui/matches` 双 Tab；抽离顶部独立可折叠「岗位约束」面板并同步到扩展侧栏；历史分析支持按最新时间与按匹配分切换排序，并修复目录刷新竞态与来源快照保存。
+- **简历可视化排版工作台**（`e807c09`）：新增 `resumes.layout_settings` 字段迁移（`8c2f4a9e1b30`）与 `GET /api/resumes/{id}/preview` 实时预览接口，支持三套简历模板（经典专业 / 现代商务 / 极简网格）、自定义主题色与 WCAG 打印对比度检测/一键加深、5:7 证件照自动裁剪与边框切换，以及模块拖拽/按钮排序。
+- **岗位、投递台账与模型设置增强**（`e807c09`）：岗位删除增加进行中自动化任务与投递记录拦截（409 提示）；投递记录支持与岗位来源链接双向同步，将“已结束”归并至“已拒绝”视图；岗位管理与模型设置页补充筛选抽屉、供应商预设与配置复制。
+
+### 去冗余、依赖瘦身与前端模块化
+
+- **清理 0 引用死文件与孤儿模块**：删除已废弃的 `automation.html`、`answer_profile.html`、`settings.css`、`settings.js`、`applications.js` 及旧 ReportLab 引擎 `resume_pdf.py`（迁出 `ResumePDFError` 至 `resume_html_pdf.py`）；下线前端从未接入的 `/api/resumes/{id}/ai-pdf` 及 `resume_layout_agent.py`、`resume_layout_designer.py`、`resume_layout_reviewer.py`、`resume_quality_checker.py`（完整历史版本均保留在快照提交 `e807c09` 中，可随时通过 Git 找回）。
+- **精简 Python 依赖**：重写 `requirements.txt` 仅保留 15 项直接与运行时必需依赖，移除未使用的 `reportlab`、`PyMuPDF`、`opentelemetry-api` 及多余底层传递依赖。
+- **消除高频页空转与占位项**：移除 `/ui/matches` 中隐藏的 `#common-answers` 区域与 `settings.js` 加载（后端 `/api/answer-profile` API 与表结构保留），移除暂未参与硬性过滤的「远程要求」和「发布时间范围」两个占位输入框。
+- **拆解巨石前端与收敛公共工具**：将 `resumes.js` 中的可视化排版工作台拆分为独立模块 `app/static/js/resume_preview.js`（顺带修复 `resumes.js` 中工作经历编辑器重复定义与双事件绑定问题）；在 `app/static/js/common.js` 中统一 `renderPagination`，并将各页重复的 `escape*Html` 全部收敛为全局 `escapeHtml`。
+- **验证基线**：后端 246 项测试全部通过，应用代码语句覆盖率提升至 80.34%；浏览器扩展 37 项测试全部通过；Ruff、Pyright 与全量前端/扩展 JS 语法检查零错误。
+
 ## 2026-12-14
 
 ### 浏览器插件视觉统一与交互优化

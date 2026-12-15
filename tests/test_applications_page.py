@@ -18,7 +18,6 @@ async def test_applications_page_is_confirmed_only_ledger():
         "面试中",
         "已录用",
         "已拒绝",
-        "已结束",
     ):
         assert label in response.text
     assert "计划投递" not in response.text

@@ -89,11 +89,10 @@ async def test_answer_profile_enforces_safety_policy(
     assert unsupported.status_code == 400
 
 
-async def test_matches_page_keeps_hidden_answer_profile(
+async def test_matches_page_does_not_load_hidden_answer_profile(
     answer_profile_client,
 ):
     response = await answer_profile_client.get("/ui/matches")
     assert response.status_code == 200
-    assert "常用回答" in response.text
-    assert 'id="answer-profile-list"' in response.text
-    assert "js/settings.js" in response.text
+    assert 'id="answer-profile-list"' not in response.text
+    assert "js/settings.js" not in response.text

@@ -82,16 +82,6 @@ function endpointOrigin(value) {
 }
 
 
-function escapeModelHtml(value) {
-    return String(value ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
-}
-
-
 async function requestModelJson(url, options = {}) {
     const response = await fetch(url, options);
     let data = null;
@@ -141,11 +131,11 @@ function buildTestErrorHint(error) {
 
 function showModelTestResult({ type, title, body, hint = "" }) {
     const hintHtml = hint
-        ? `<p class="model-test-result-hint">${escapeModelHtml(hint)}</p>`
+        ? `<p class="model-test-result-hint">${escapeHtml(hint)}</p>`
         : "";
     modelTestResult.innerHTML = `
-        <div class="model-test-result-meta">${escapeModelHtml(title)}</div>
-        <div>${escapeModelHtml(body)}</div>
+        <div class="model-test-result-meta">${escapeHtml(title)}</div>
+        <div>${escapeHtml(body)}</div>
         ${hintHtml}
     `;
     modelTestResult.className = `model-test-result ${type}`;
@@ -193,7 +183,7 @@ function renderModelConfigList() {
                 <div class="model-config-card-heading">
                     <div>
                         <div class="model-config-card-title">
-                            <strong>${escapeModelHtml(config.name)}</strong>
+                            <strong>${escapeHtml(config.name)}</strong>
                             ${
                                 config.is_active
                                     ? '<span class="model-active-badge">当前使用</span>'
@@ -205,8 +195,8 @@ function renderModelConfigList() {
                                     : ""
                             }
                         </div>
-                        <p>${escapeModelHtml(config.model_name)}</p>
-                        <span>${escapeModelHtml(config.base_url)} · 超时 ${escapeModelHtml(config.timeout_seconds)} 秒</span>
+                        <p>${escapeHtml(config.model_name)}</p>
+                        <span>${escapeHtml(config.base_url)} · 超时 ${escapeHtml(config.timeout_seconds)} 秒</span>
                     </div>
                     <span class="model-config-health ${
                         config.configured ? "configured" : "incomplete"
@@ -350,7 +340,7 @@ async function loadModelConfigs(selectConfigId = null) {
     } catch (error) {
         modelConfigList.innerHTML = `
             <div class="list-error">
-                ${escapeModelHtml(error.message)}
+                ${escapeHtml(error.message)}
             </div>
         `;
     }

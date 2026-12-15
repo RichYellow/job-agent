@@ -19,7 +19,6 @@ async def test_matches_page_unifies_library_matching_and_browser_assistant():
         "浏览器连接",
         "浏览器分析记录",
         "历史分析",
-        "常用回答",
     ):
         assert label in html
     for marker in (
@@ -44,6 +43,9 @@ async def test_matches_page_unifies_library_matching_and_browser_assistant():
     assert "全自动投递" not in html
     assert 'id="full-auto-fields"' not in html
     assert 'id="automation-form"' not in html
+    assert 'id="common-answers"' not in html
+    assert 'id="constraint-remote"' not in html
+    assert 'id="constraint-days"' not in html
 
 
 async def test_sidebar_merges_automation_into_matches_and_removes_legacy_entries():
@@ -109,9 +111,9 @@ async def test_job_constraints_panel_exposes_standalone_guidance():
         "跳过大模型匹配打分",
         "缺失或为模型推断",
         "库内手动选岗匹配直接打分不受此约束拦截",
-        "当前仅保存配置，暂未参与硬性过滤",
     ):
         assert hint in html
+    assert "当前仅保存配置，暂未参与硬性过滤" not in html
 
 
 async def test_match_history_exposes_latest_and_score_sort_controls():
