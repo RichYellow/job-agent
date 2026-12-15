@@ -3,7 +3,11 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/matches.css') }}?v=20261109-history-pagination"
+    href="{{ url_for('static', path='css/matches.css') }}?v=20261215-unified-matching"
+>
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', path='css/automation.css') }}?v=20261215-unified-matching"
 >
 {% endblock %}
 
@@ -25,168 +29,408 @@
 
 {% block content %}
 <div class="match-page">
-    <article class="match-builder">
-        <div class="match-builder-heading">
-            <div>
-                <span class="section-label">匹配分析</span>
-                <h2>创建简历与岗位匹配分析</h2>
-                <p>
-                    选择目标简历和岗位，AI 将评估匹配度并给出优化建议。
-                </p>
-            </div>
-        </div>
+    <section id="automation-constraints" class="panel automation-constraints-panel">
+        <details id="automation-constraints-disclosure" class="automation-constraints-disclosure">
+            <summary class="automation-constraints-summary">
+                <div class="automation-constraints-summary-main">
+                    <span class="feature-tag">全局筛选规则</span>
+                    <h3>岗位约束</h3>
+                    <p id="constraint-summary-badge" class="automation-constraints-badge">
+                        未设置硬性约束（全部留空时不拦截） · 推荐分数线 70
+                    </p>
+                </div>
+                <span class="automation-constraints-toggle" aria-hidden="true">展开 / 收起</span>
+            </summary>
 
-        <form id="match-form" novalidate>
-            <div class="match-selection-grid">
-                <section class="selection-card">
-                    <div class="selection-card-header">
-                        <div class="selection-step">1</div>
-
-                        <div>
-                            <h3>选择简历</h3>
-                            <p>选择参与分析的求职简历</p>
-                        </div>
-                    </div>
-
-                    <label class="field">
-                        <span>目标简历</span>
-
-                        <select id="match-resume-id" required>
-                            <option value="">
-                                正在读取简历……
-                            </option>
-                        </select>
-                    </label>
-
-                    <a
-                        class="selection-link"
-                        href="/ui/resumes"
-                    >
-                        没有合适的简历？前往新建或编辑
-                        <span>→</span>
-                    </a>
-                </section>
-
-                <div class="match-connector">
-                    <span>AI</span>
-                    <small>对比分析</small>
+            <div class="automation-constraints-body">
+                <div class="automation-constraint-notice">
+                    <strong>填写前须知：</strong>
+                    <ul>
+                        <li>
+                            <strong>生效范围</strong>：保存后用于<strong>浏览器插件的实时岗位分析</strong>（新建分析时会锁定当时的规则快照）；<strong>库内手动选岗匹配直接打分不受此约束拦截</strong>。<strong>留空表示不限制</strong>。
+                        </li>
+                        <li>
+                            <strong>不符即跳过打分</strong>：任一已填硬性条件不匹配时，岗位会直接判为「暂不推荐」并跳过大模型匹配打分（在插件侧栏仍可手动覆盖生成消息）。
+                        </li>
+                        <li>
+                            <strong>缺失先人工确认</strong>：已填条件对应的岗位信息若在网页中缺失或为模型推断，插件侧栏会暂停分析并要求你先核对补全，确认后再继续筛选与打分。
+                        </li>
+                    </ul>
                 </div>
 
-                <section class="selection-card">
-                    <div class="selection-card-header">
-                        <div class="selection-step">2</div>
-
-                        <div>
-                            <h3>选择岗位</h3>
-                            <p>选择需要评估的目标岗位</p>
-                        </div>
-                    </div>
-
+                <div class="automation-constraint-grid">
                     <label class="field">
-                        <span>目标岗位</span>
-
-                        <select id="match-job-id" required>
-                            <option value="">
-                                正在读取岗位……
-                            </option>
-                        </select>
+                        <span>目标关键词</span>
+                        <input id="constraint-include" placeholder="Python, AI Agent">
+                        <small class="field-hint">仅匹配岗位标题，命中任一词即通过，多个词用逗号分隔。</small>
                     </label>
+                    <label class="field">
+                        <span>排除关键词</span>
+                        <input id="constraint-exclude" placeholder="销售, 外包">
+                        <small class="field-hint">仅匹配岗位标题，命中任一词即直接判为暂不推荐。</small>
+                    </label>
+                    <label class="field">
+                        <span>城市</span>
+                        <input id="constraint-locations" placeholder="重庆, 成都">
+                        <small class="field-hint">留空不限制；页面未标明地点时会暂停并要求人工确认。</small>
+                    </label>
+                    <label class="field">
+                        <span>最低薪资</span>
+                        <input id="constraint-salary-min" type="number" min="0" placeholder="例如 15000">
+                        <small class="field-hint">按薪资区间有交集判定；页面缺薪资时会要求人工确认。</small>
+                    </label>
+                    <label class="field">
+                        <span>最高薪资</span>
+                        <input id="constraint-salary-max" type="number" min="0" placeholder="例如 30000">
+                        <small class="field-hint">岗位最低薪高于此值时不通过；留空表示不设上限。</small>
+                    </label>
+                    <label class="field">
+                        <span>可接受经验要求</span>
+                        <input id="constraint-experience" placeholder="1-3年, 3-5年">
+                        <small class="field-hint">支持：应届、经验不限、1年以内、1-3年、3-5年、5-10年、10年以上；“经验不限”默认通过。</small>
+                    </label>
+                    <label class="field">
+                        <span>可接受学历要求</span>
+                        <input id="constraint-education" placeholder="本科, 硕士">
+                        <small class="field-hint">支持：不限、初中及以下、中专、高中、大专、本科、硕士、博士；“不限”默认通过。</small>
+                    </label>
+                    <label class="field">
+                        <span>用工类型</span>
+                        <input id="constraint-employment" placeholder="全职, 实习">
+                        <small class="field-hint">精确匹配用工类型；页面未标明时会要求人工确认。</small>
+                    </label>
+                    <label class="field">
+                        <span>公司黑名单</span>
+                        <input id="constraint-companies" placeholder="公司名称，用逗号分隔">
+                        <small class="field-hint">公司名称包含任一关键词即直接拦截，不进行打分。</small>
+                    </label>
+                    <label class="field">
+                        <span>推荐分数线</span>
+                        <input id="constraint-match-threshold" type="number" min="0" max="100" value="70">
+                        <small class="field-hint">硬性约束全通过后，匹配分达到此值才会自动生成首句消息。</small>
+                    </label>
+                    <label class="field">
+                        <span>远程要求</span>
+                        <select id="constraint-remote">
+                            <option value="">不限</option>
+                            <option value="remote">远程</option>
+                            <option value="hybrid">混合</option>
+                            <option value="onsite">现场</option>
+                        </select>
+                        <small class="field-hint">当前仅保存配置，暂未参与硬性过滤。</small>
+                    </label>
+                    <label class="field">
+                        <span>发布时间范围（天）</span>
+                        <input id="constraint-days" type="number" min="1" placeholder="留空不限">
+                        <small class="field-hint">当前仅保存配置，暂未参与硬性过滤。</small>
+                    </label>
+                </div>
 
-                    <a
-                        class="selection-link"
-                        href="/ui/jobs"
-                    >
-                        需要新岗位？前往岗位管理导入
-                        <span>→</span>
-                    </a>
-                </section>
+                <div class="automation-constraint-footer">
+                    <p id="constraint-message" class="form-message" aria-live="polite"></p>
+                    <button id="constraint-save" class="button button-primary" type="button">保存岗位约束</button>
+                </div>
+            </div>
+        </details>
+    </section>
+
+    <div class="match-tabs" role="tablist" aria-label="智能匹配模式">
+        <button
+            id="match-tab-btn-library"
+            class="match-tab is-active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="match-tab-library"
+            data-match-tab="library"
+        >
+            <span>库内匹配与定制</span>
+            <small>简历 × 岗位评估、历史与 AI 定制</small>
+        </button>
+
+        <button
+            id="match-tab-btn-assistant"
+            class="match-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="match-tab-assistant"
+            data-match-tab="assistant"
+        >
+            <span class="match-tab-title-row">
+                <span>浏览器插件助手</span>
+                <span id="assistant-tab-dot" class="match-tab-dot" aria-hidden="true"></span>
+            </span>
+            <small>插件配对、授权状态与实时分析记录</small>
+        </button>
+    </div>
+
+    <section
+        id="match-tab-library"
+        class="match-tab-panel"
+        role="tabpanel"
+        aria-labelledby="match-tab-btn-library"
+    >
+        <article class="match-builder">
+            <div class="match-builder-heading">
+                <div>
+                    <span class="section-label">匹配分析</span>
+                    <h2>创建简历与岗位匹配分析</h2>
+                    <p>
+                        选择目标简历和岗位，AI 将评估匹配度并给出优化建议。
+                    </p>
+                </div>
             </div>
 
-            <div
-                id="match-form-message"
-                class="form-message"
-            ></div>
+            <form id="match-form" novalidate>
+                <div class="match-selection-grid">
+                    <section class="selection-card">
+                        <div class="selection-card-header">
+                            <div class="selection-step">1</div>
 
-            <div class="match-submit-row">
+                            <div>
+                                <h3>选择简历</h3>
+                                <p>选择参与分析的求职简历</p>
+                            </div>
+                        </div>
+
+                        <label class="field">
+                            <span>目标简历</span>
+
+                            <select id="match-resume-id" required>
+                                <option value="">
+                                    正在读取简历……
+                                </option>
+                            </select>
+                        </label>
+
+                        <a
+                            class="selection-link"
+                            href="/ui/resumes"
+                        >
+                            没有合适的简历？前往新建或编辑
+                            <span>→</span>
+                        </a>
+                    </section>
+
+                    <div class="match-connector">
+                        <span>AI</span>
+                        <small>对比分析</small>
+                    </div>
+
+                    <section class="selection-card">
+                        <div class="selection-card-header">
+                            <div class="selection-step">2</div>
+
+                            <div>
+                                <h3>选择岗位</h3>
+                                <p>选择需要评估的目标岗位</p>
+                            </div>
+                        </div>
+
+                        <label class="field">
+                            <span>目标岗位</span>
+
+                            <select id="match-job-id" required>
+                                <option value="">
+                                    正在读取岗位……
+                                </option>
+                            </select>
+                        </label>
+
+                        <a
+                            class="selection-link"
+                            href="/ui/jobs"
+                        >
+                            需要新岗位？前往岗位管理导入
+                            <span>→</span>
+                        </a>
+                    </section>
+                </div>
+
+                <div
+                    id="match-form-message"
+                    class="form-message"
+                ></div>
+
+                <div class="match-submit-row">
+                    <div>
+                        <strong>准备好后开始分析</strong>
+                        <span>
+                            分析通常需要数秒到几十秒
+                        </span>
+                    </div>
+
+                    <button
+                        id="match-submit"
+                        class="button button-primary match-submit-button"
+                        type="submit"
+                    >
+                        开始 AI 匹配
+                    </button>
+                </div>
+            </form>
+        </article>
+
+        <section
+            id="match-result-section"
+            class="match-result-section"
+        >
+            <article class="match-placeholder">
+                <div class="empty-icon">✦</div>
+
                 <div>
-                    <strong>准备好后开始分析</strong>
-                    <span>
-                        分析通常需要数秒到几十秒
-                    </span>
+                    <h2>分析结果将在这里展示</h2>
+
+                    <p>
+                        AI 将从技能、项目经验、工作经历和岗位要求等维度，
+                        输出匹配评分、优势、差距与改进建议。
+                    </p>
+                </div>
+            </article>
+        </section>
+
+        <section
+            id="tailored-resume-section"
+            class="tailored-resume-section"
+            hidden
+        >
+        </section>
+
+        <article class="panel match-history-panel">
+            <div class="panel-header panel-header-row">
+                <div>
+                    <h3>历史分析</h3>
+                    <p>统一汇总库内手动匹配与浏览器插件完成打分的记录</p>
                 </div>
 
                 <button
-                    id="match-submit"
-                    class="button button-primary match-submit-button"
-                    type="submit"
+                    id="reload-matches"
+                    class="text-button"
+                    type="button"
                 >
-                    开始 AI 匹配
+                    刷新记录
                 </button>
             </div>
-        </form>
-    </article>
 
-    <section
-        id="match-result-section"
-        class="match-result-section"
-    >
-        <article class="match-placeholder">
-            <div class="empty-icon">✦</div>
-
-            <div>
-                <h2>分析结果将在这里展示</h2>
-
-                <p>
-                    AI 将从技能、项目经验、工作经历和岗位要求等维度，
-                    输出匹配评分、优势、差距与改进建议。
-                </p>
+            <div
+                id="match-history-list"
+                class="match-history-list"
+            >
+                <div class="loading-state">
+                    正在读取分析记录……
+                </div>
             </div>
+
+            <nav
+                id="match-history-pagination"
+                class="match-history-pagination"
+                aria-label="历史分析分页"
+                hidden
+            ></nav>
         </article>
     </section>
+
     <section
-        id="tailored-resume-section"
-        class="tailored-resume-section"
+        id="match-tab-assistant"
+        class="match-tab-panel"
+        role="tabpanel"
+        aria-labelledby="match-tab-btn-assistant"
         hidden
     >
+        <section class="automation-hero panel">
+            <div>
+                <span class="feature-tag">浏览器插件</span>
+                <h2>浏览器实时匹配助手</h2>
+                <p>配对 Edge / Chrome 扩展后，可在浏览招聘详情页时实时提取岗位、按上方约束预筛、匹配打分并准备首句消息；最终发送始终由你完成。</p>
+            </div>
+            <div class="browser-status-card">
+                <div class="browser-status-heading">
+                    <span>浏览器连接</span>
+                    <strong id="browser-connection-status">正在检查</strong>
+                </div>
+                <div id="browser-authorized-tab" class="browser-authorized-tab">
+                    尚未授权岗位页面
+                </div>
+                <div class="browser-pairing-row">
+                    <code id="browser-pairing-code" aria-live="polite">未生成配对码</code>
+                    <div class="browser-pairing-actions">
+                        <button id="browser-copy-pairing" class="button button-secondary" type="button" disabled>复制</button>
+                        <button id="browser-create-pairing" class="button button-secondary" type="button">生成配对码</button>
+                    </div>
+                </div>
+                <small id="browser-last-heartbeat">在扩展弹窗中输入配对码后即可授权当前岗位页</small>
+            </div>
+        </section>
+
+        <article class="panel automation-task-panel">
+            <div class="panel-header-row">
+                <div class="panel-header">
+                    <h3>浏览器分析记录</h3>
+                    <p>展示插件实时采集、硬性约束拦截、待确认与排错过程；完成打分的岗位也会同步沉淀到「库内匹配与定制」的历史分析中。</p>
+                </div>
+                <button id="automation-refresh" class="button button-secondary" type="button">刷新</button>
+            </div>
+            <div id="automation-task-list" class="automation-task-list">
+                <div class="loading-state">正在加载分析记录……</div>
+            </div>
+            <nav
+                id="automation-task-pagination"
+                class="automation-task-pagination"
+                aria-label="浏览器分析记录分页"
+                hidden
+            ></nav>
+            <section class="automation-task-maintenance">
+                <div>
+                    <strong>清理无用事件</strong>
+                    <p>删除重试提示和未识别岗位的失败记录；已关联岗位的记录、正常步骤和最终结果会保留。</p>
+                </div>
+                <button
+                    id="automation-clear-events"
+                    class="button button-secondary"
+                    type="button"
+                >
+                    一键清空无用事件
+                </button>
+            </section>
+            <p
+                id="automation-task-maintenance-message"
+                class="form-message automation-task-maintenance-message"
+                aria-live="polite"
+            ></p>
+            <div id="automation-event-backdrop" class="automation-event-backdrop" hidden></div>
+            <section
+                id="automation-event-list"
+                class="automation-event-list"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="automation-event-title"
+                hidden
+            ></section>
+        </article>
     </section>
 
-    <article class="panel match-history-panel">
-        <div class="panel-header panel-header-row">
-            <div>
-                <h3>历史分析</h3>
-                <p>查看此前完成的简历与岗位匹配记录</p>
-            </div>
-
-            <button
-                id="reload-matches"
-                class="text-button"
-                type="button"
-            >
-                刷新记录
-            </button>
+    <!-- 常用回答暂时隐藏；功能和数据接口保留，需要时移除此 hidden 属性。 -->
+    <section
+        id="common-answers"
+        class="automation-answers"
+        hidden
+    >
+        <header class="settings-header">
+            <span class="feature-tag">常用回答模板</span>
+            <h2>常用回答</h2>
+            <p>简历中已有的信息优先从简历读取；这里只保存额外确认的信息，敏感字段仍需人工处理。</p>
+        </header>
+        <div id="answer-profile-message" class="form-message settings-message"></div>
+        <div id="answer-profile-list" class="answer-profile-list">
+            <div class="loading-state">正在加载常用回答……</div>
         </div>
-
-        <div
-            id="match-history-list"
-            class="match-history-list"
-        >
-            <div class="loading-state">
-                正在读取分析记录……
-            </div>
-        </div>
-
-        <nav
-            id="match-history-pagination"
-            class="match-history-pagination"
-            aria-label="历史分析分页"
-            hidden
-        ></nav>
-    </article>
+    </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script
-    src="{{ url_for('static', path='/js/matches.js') }}?v=20261109-history-pagination"
-></script>
+<script src="{{ url_for('static', path='js/settings.js') }}"></script>
+<script src="{{ url_for('static', path='js/automation.js') }}?v=20261215-unified-matching"></script>
+<script src="{{ url_for('static', path='/js/matches.js') }}?v=20261215-unified-matching"></script>
 {% endblock %}

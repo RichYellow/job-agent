@@ -4,6 +4,8 @@ const nodes = {
     resume: document.querySelector("#resume-select"),
     analyze: document.querySelector("#analyze-button"),
     constraints: document.querySelector("#constraint-summary"),
+    constraintDetails: document.querySelector("#constraint-detail-list"),
+    editConstraintsLink: document.querySelector("#edit-constraints-link"),
     confirmationPanel: document.querySelector("#job-confirmation-panel"),
     detailsDisclosure: document.querySelector("#job-details-disclosure"),
     confirmationHeading: document.querySelector("#job-details-heading"),
@@ -346,6 +348,55 @@ function render() {
 }
 
 
+function renderConstraintSummary(constraints = {}) {
+    const threshold = constraints.match_threshold ?? 70;
+    const activeItems = [];
+    if (constraints.include_keywords?.length) {
+        activeItems.push(`目标关键词（标题）：${constraints.include_keywords.join("、")}`);
+    }
+    if (constraints.exclude_keywords?.length) {
+        activeItems.push(`排除关键词（标题）：${constraints.exclude_keywords.join("、")}`);
+    }
+    if (constraints.locations?.length) {
+        activeItems.push(`城市：${constraints.locations.join("、")}`);
+    }
+    if (constraints.salary_min != null || constraints.salary_max != null) {
+        const minText = constraints.salary_min != null ? constraints.salary_min : "不限";
+        const maxText = constraints.salary_max != null ? constraints.salary_max : "不限";
+        activeItems.push(`薪资范围：${minText} - ${maxText}`);
+    }
+    if (constraints.experience_levels?.length) {
+        activeItems.push(`经验要求：${constraints.experience_levels.join("、")}`);
+    }
+    if (constraints.education_levels?.length) {
+        activeItems.push(`学历要求：${constraints.education_levels.join("、")}`);
+    }
+    if (constraints.employment_types?.length) {
+        activeItems.push(`用工类型：${constraints.employment_types.join("、")}`);
+    }
+    if (constraints.company_blacklist?.length) {
+        activeItems.push(`公司黑名单：${constraints.company_blacklist.join("、")}`);
+    }
+
+    nodes.constraints.textContent = activeItems.length
+        ? `已启用 ${activeItems.length} 项硬性约束 · 推荐分数线 ${threshold}`
+        : `未设置硬性约束 · 推荐分数线 ${threshold}`;
+
+    if (nodes.constraintDetails) {
+        replaceList(
+            nodes.constraintDetails,
+            activeItems.length
+                ? [...activeItems, `推荐分数线：${threshold} 分`]
+                : [`未设置硬性约束，将直接进入匹配打分（推荐分数线 ${threshold} 分）`],
+            `未设置硬性约束（推荐分数线 ${threshold} 分）`,
+        );
+    }
+    if (nodes.editConstraintsLink) {
+        nodes.editConstraintsLink.href = `${API_BASE}/ui/matches#automation-constraints`;
+    }
+}
+
+
 async function loadBaseData() {
     const [connection, resumes, preference, tasks] = await Promise.all([
         request("/api/browser-extension/status"),
@@ -374,15 +425,7 @@ async function loadBaseData() {
             task.draft.tab_session_id === tab?.tab_session_id
         )
     )) || null;
-    nodes.constraints.textContent = [
-        `推荐分数线 ${state.constraints.match_threshold ?? 70}`,
-        ...(state.constraints.locations?.length
-            ? [`城市：${state.constraints.locations.join("、")}`]
-            : []),
-        ...(state.constraints.include_keywords?.length
-            ? [`关键词：${state.constraints.include_keywords.join("、")}`]
-            : []),
-    ].join(" · ");
+    renderConstraintSummary(state.constraints);
     render();
 }
 

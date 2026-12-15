@@ -29,6 +29,7 @@ const applicationState = {
     applications: [],
     resumes: [],
     jobs: [],
+    prefillApplied: false,
 };
 
 const applicationStatusLabels = {
@@ -247,6 +248,32 @@ function fillApplicationForm(application) {
     applicationNodes.form.scrollIntoView({behavior: "smooth", block: "start"});
 }
 
+function applyApplicationPrefillFromQuery() {
+    if (applicationState.prefillApplied || applicationNodes.id.value) {
+        return;
+    }
+    applicationState.prefillApplied = true;
+    const params = new URLSearchParams(window.location.search);
+    const resumeId = params.get("resume_id");
+    const jobId = params.get("job_id");
+    const applicationUrl = params.get("application_url");
+    let matched = false;
+    if (resumeId && applicationState.resumes.some((item) => String(item.id) === resumeId)) {
+        applicationNodes.resume.value = resumeId;
+        matched = true;
+    }
+    if (jobId && applicationState.jobs.some((item) => String(item.id) === jobId)) {
+        applicationNodes.job.value = jobId;
+        matched = true;
+    }
+    if (applicationUrl) {
+        applicationNodes.url.value = applicationUrl;
+    }
+    if (matched) {
+        showApplicationFormMessage("已预填简历与岗位，补充投递渠道和实际时间后保存即可。", "info");
+    }
+}
+
 async function loadApplicationPageData() {
     applicationNodes.list.innerHTML = '<div class="loading-state">正在加载投递记录……</div>';
     try {
@@ -259,6 +286,7 @@ async function loadApplicationPageData() {
         applicationState.jobs = results[1];
         applicationState.applications = results[2];
         renderApplicationSelectOptions();
+        applyApplicationPrefillFromQuery();
         renderApplicationStatistics();
         renderApplicationList();
     } catch (error) {

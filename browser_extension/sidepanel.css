@@ -271,15 +271,89 @@ body {
     letter-spacing: 0.02em;
 }
 
-.constraint-bar {
-    margin: 0;
-    padding: 7px 10px;
+.constraint-disclosure {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    color: var(--muted);
     background: var(--surface-sunken);
+}
+
+.constraint-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    color: var(--ink-soft);
     font-size: 11.5px;
+    font-weight: 600;
     line-height: 1.5;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+.constraint-summary::-webkit-details-marker {
+    display: none;
+}
+
+.constraint-disclosure[open] > .constraint-summary .chevron {
+    transform: rotate(180deg);
+}
+
+.constraint-detail-body {
+    display: grid;
+    gap: 8px;
+    padding: 8px 10px 10px;
+    border-top: 1px solid var(--border);
+}
+
+.constraint-detail-list {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ink-soft);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.constraint-detail-list li {
+    position: relative;
+    padding-left: 10px;
+    word-break: break-word;
+}
+
+.constraint-detail-list li::before {
+    position: absolute;
+    top: 6px;
+    left: 0;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--primary);
+    content: "";
+}
+
+.constraint-help-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.constraint-edit-link {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    color: var(--primary);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.constraint-edit-link:hover {
+    text-decoration: underline;
 }
 
 /* ---------- 表单控件与按钮（与主站 components.css 统一） ---------- */

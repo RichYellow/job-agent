@@ -26,6 +26,13 @@ const matchHistoryPagination = document.querySelector(
 const reloadMatchesButton = document.querySelector(
     "#reload-matches"
 );
+const matchTabButtons = Array.from(
+    document.querySelectorAll("[data-match-tab]")
+);
+const matchTabPanels = {
+    library: document.querySelector("#match-tab-library"),
+    assistant: document.querySelector("#match-tab-assistant"),
+};
 
 let resumesById = new Map();
 let jobsById = new Map();
@@ -280,6 +287,20 @@ function renderMatchResult(match) {
                         }"
                     >
                         复制岗位链接
+                    </button>
+
+                    <button
+                        class="
+                            button
+                            button-secondary
+                            record-match-application
+                        "
+                        type="button"
+                        data-resume-id="${match.resume_id}"
+                        data-job-id="${match.job_id}"
+                        data-application-url="${escapeHtml(jobSourceUrl)}"
+                    >
+                        我已投递，记入台账
                     </button>
 
                     <button
@@ -1168,7 +1189,68 @@ matchHistoryList.addEventListener("click", async (event) => {
     });
 });
 
+function openApplicationLedgerPrefill(
+    resumeId,
+    jobId,
+    applicationUrl = ""
+) {
+    const params = new URLSearchParams({
+        resume_id: String(resumeId),
+        job_id: String(jobId),
+    });
+    if (applicationUrl) {
+        params.set("application_url", applicationUrl);
+    }
+    window.location.href = "/ui/applications?" + params.toString();
+}
+
+function activateMatchTab(tabName, {updateUrl = true} = {}) {
+    const target = tabName === "assistant" ? "assistant" : "library";
+    matchTabButtons.forEach((button) => {
+        const isActive = button.dataset.matchTab === target;
+        button.classList.toggle("is-active", isActive);
+        button.setAttribute("aria-selected", String(isActive));
+    });
+    Object.entries(matchTabPanels).forEach(([key, panel]) => {
+        if (panel) {
+            panel.hidden = key !== target;
+        }
+    });
+    if (updateUrl && window.history?.replaceState) {
+        const nextUrl = new URL(window.location.href);
+        if (target === "assistant") {
+            nextUrl.searchParams.set("tab", "assistant");
+        } else {
+            nextUrl.searchParams.delete("tab");
+        }
+        window.history.replaceState({}, "", nextUrl.toString());
+    }
+    if (target === "library") {
+        loadMatchHistory();
+    } else if (typeof window.refreshBrowserAssistantPanel === "function") {
+        window.refreshBrowserAssistantPanel();
+    }
+}
+
+function initialMatchTab() {
+    const params = new URLSearchParams(window.location.search);
+    if (
+        params.get("tab") === "assistant"
+        || window.location.hash === "#assistant"
+    ) {
+        return "assistant";
+    }
+    return "library";
+}
+
+matchTabButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+        activateMatchTab(button.dataset.matchTab);
+    });
+});
+
 async function initializeMatchPage() {
+    activateMatchTab(initialMatchTab(), {updateUrl: false});
     await loadSelectors();
     await loadMatchHistory();
 }
@@ -1217,6 +1299,33 @@ matchResultSection.addEventListener(
             } finally {
                 copyButton.disabled = !sourceUrl;
             }
+            return;
+        }
+
+        const recordButton = event.target.closest(
+            ".record-match-application"
+        );
+
+        if (recordButton) {
+            const resumeId = Number(recordButton.dataset.resumeId);
+            const jobId = Number(recordButton.dataset.jobId);
+            const applicationUrl = String(
+                recordButton.dataset.applicationUrl || ""
+            ).trim();
+
+            if (!resumeId || !jobId) {
+                showMatchMessage(
+                    "error",
+                    "无法读取当前匹配记录对应的简历或岗位。"
+                );
+                return;
+            }
+
+            openApplicationLedgerPrefill(
+                resumeId,
+                jobId,
+                applicationUrl
+            );
             return;
         }
 
@@ -1399,14 +1508,8 @@ tailoredResumeSection.addEventListener(
 
             applicationButton.disabled = true;
             applicationButton.textContent =
-                "正在打开自动投递……";
-            const params = new URLSearchParams({
-                mode: "semi_auto",
-                resume_id: String(resumeId),
-                job_id: String(jobId),
-            });
-            window.location.href =
-                "/ui/automation?" + params.toString();
+                "正在打开投递记录……";
+            openApplicationLedgerPrefill(resumeId, jobId);
 
             return;
         }
@@ -1467,7 +1570,7 @@ tailoredResumeSection.addEventListener(
 
                         <span>
                             新简历 ID：${savedResume.id}，
-                            可继续创建待投递计划。
+                            投递后可一键记入投递台账。
                         </span>
                     </div>
 
@@ -1496,7 +1599,7 @@ tailoredResumeSection.addEventListener(
                                 currentTailoredResume.job_id
                             }"
                         >
-                            创建投递计划
+                            记入投递台账
                         </button>
                     </div>
                 `;

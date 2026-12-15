@@ -31,7 +31,27 @@
                     <label for="resume-select">本次使用的简历</label>
                     <select id="resume-select"><option value="">正在加载……</option></select>
                 </div>
-                <p id="constraint-summary" class="constraint-bar">岗位约束从自动投递中心读取。</p>
+                <details id="constraint-disclosure" class="constraint-disclosure">
+                    <summary class="constraint-summary">
+                        <span id="constraint-summary">岗位约束从智能匹配页读取。</span>
+                        <span class="chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="constraint-detail-body">
+                        <ul id="constraint-detail-list" class="constraint-detail-list"></ul>
+                        <p class="constraint-help-note">
+                            已填条件不符将直接跳过打分；网页缺相关字段时会先暂停并要求人工确认。
+                        </p>
+                        <a
+                            id="edit-constraints-link"
+                            class="constraint-edit-link"
+                            href="http://127.0.0.1:8000/ui/matches#automation-constraints"
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            去智能匹配页修改规则 ↗
+                        </a>
+                    </div>
+                </details>
                 <button id="analyze-button" class="btn btn-primary" type="button">分析当前岗位</button>
             </section>
 

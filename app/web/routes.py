@@ -76,13 +76,11 @@ async def applications_page(request: Request):
     )
 
 
-@router.get("/ui/automation", response_class=HTMLResponse)
-async def automation_page(request: Request):
-    return render_page(
-        request=request,
-        template_name="automation.html",
-        page_title="自动投递",
-        active_page="automation",
+@router.get("/ui/automation", response_class=RedirectResponse)
+async def automation_page():
+    return RedirectResponse(
+        url="/ui/matches?tab=assistant",
+        status_code=307,
     )
 
 
@@ -99,7 +97,7 @@ async def settings_page(request: Request):
 @router.get("/ui/answer-profile", response_class=RedirectResponse)
 async def answer_profile_page():
     return RedirectResponse(
-        url="/ui/automation#common-answers",
+        url="/ui/matches#common-answers",
         status_code=307,
     )
 
