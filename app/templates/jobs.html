@@ -3,13 +3,13 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/jobs.css') }}?v=20261109-job-pagination"
+    href="{{ url_for('static', path='css/jobs.css') }}?v=20261215-jobs-redesign"
 >
 {% endblock %}
 
 {% block content %}
-<div class="content-grid jobs-layout">
-    <article class="panel import-panel">
+<div id="jobs-layout" class="content-grid jobs-layout">
+    <article id="import-panel" class="panel import-panel">
         <div class="panel-header panel-header-row">
             <div>
                 <h3>AI 导入岗位</h3>
@@ -38,12 +38,20 @@
                         BOSS 直聘
                     </option>
 
+                    <option value="51job">
+                        前程无忧
+                    </option>
+
                     <option value="liepin">
                         猎聘
                     </option>
 
                     <option value="lagou">
                         拉勾
+                    </option>
+
+                    <option value="zhilian">
+                        智联招聘
                     </option>
 
                     <option value="other">
@@ -53,11 +61,22 @@
             </label>
 
             <label class="field">
+                <span>岗位链接（可选）</span>
+
+                <input
+                    id="job-source-url"
+                    type="url"
+                    maxlength="1000"
+                    placeholder="https://...（保存后可在列表与投递记录中直达原页）"
+                >
+            </label>
+
+            <label class="field">
                 <span>岗位原文</span>
 
                 <textarea
                     id="job-raw-text"
-                    rows="15"
+                    rows="13"
                     minlength="20"
                     placeholder="请粘贴完整的岗位招聘信息，包括职位名称、公司、薪资、岗位职责和任职要求……"
                     required
@@ -86,17 +105,68 @@
         <div class="panel-header panel-header-row">
             <div>
                 <h3>岗位列表</h3>
-                <p>已经导入并保存的目标岗位</p>
+                <p>检索、查看详情并管理已收集的目标岗位</p>
             </div>
 
-            <button
-                id="reload-jobs"
-                class="text-button"
-                type="button"
-            >
-                刷新
-            </button>
+            <div class="job-panel-actions">
+                <button
+                    id="toggle-import-panel"
+                    class="text-button"
+                    type="button"
+                >
+                    收起导入区
+                </button>
+
+                <button
+                    id="reload-jobs"
+                    class="text-button"
+                    type="button"
+                >
+                    刷新
+                </button>
+            </div>
         </div>
+
+        <div class="job-toolbar">
+            <label class="field job-search-field">
+                <span>关键词搜索</span>
+                <input
+                    id="job-search-input"
+                    type="search"
+                    placeholder="搜索职位、公司、地点或技能要求…"
+                >
+            </label>
+
+            <label class="field">
+                <span>来源平台</span>
+                <select id="job-source-filter">
+                    <option value="">全部来源</option>
+                    <option value="BOSS直聘">BOSS直聘</option>
+                    <option value="前程无忧">前程无忧</option>
+                    <option value="猎聘">猎聘</option>
+                    <option value="拉勾">拉勾</option>
+                    <option value="智联招聘">智联招聘</option>
+                    <option value="手动录入">手动录入</option>
+                    <option value="其他网站">其他网站</option>
+                </select>
+            </label>
+
+            <label class="field">
+                <span>岗位状态</span>
+                <select id="job-status-filter">
+                    <option value="active_only" selected>隐藏已忽略</option>
+                    <option value="">全部状态</option>
+                    <option value="collected">已收集</option>
+                    <option value="shortlisted">已入围</option>
+                    <option value="applied">已投递</option>
+                    <option value="interviewing">面试中</option>
+                    <option value="offered">已录用</option>
+                    <option value="ignored">已忽略</option>
+                </select>
+            </label>
+        </div>
+
+        <div id="job-list-summary" class="job-list-summary" hidden></div>
 
         <div id="job-list" class="job-list">
             <div class="loading-state">
@@ -116,6 +186,6 @@
 
 {% block scripts %}
 <script
-    src="{{ url_for('static', path='/js/jobs.js') }}?v=20261109-job-pagination"
+    src="{{ url_for('static', path='/js/jobs.js') }}?v=20261215-jobs-redesign"
 ></script>
 {% endblock %}

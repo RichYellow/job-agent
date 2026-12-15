@@ -239,3 +239,87 @@ async def test_application_can_be_deleted(
         f"/api/job-applications/{application_id}"
     )
     assert missing.status_code == 404
+
+
+async def test_application_url_syncs_with_job_source_url(
+    application_context,
+):
+    client, session_factory = application_context
+    async with session_factory() as session:
+        job = await session.get(Job, 1)
+        assert job is not None
+        job.source_url = "https://www.zhipin.com/job_detail/job1.html"
+        await session.commit()
+
+    created = await client.post(
+        "/api/job-applications",
+        json={
+            "resume_id": 1,
+            "job_id": 1,
+            "channel": "Boss直聘",
+            "applied_at": "2026-10-28T12:00:00Z",
+        },
+    )
+    assert created.status_code == 201
+    assert (
+        created.json()["application_url"]
+        == "https://www.zhipin.com/job_detail/job1.html"
+    )
+
+    updated = await client.patch(
+        f"/api/job-applications/{created.json()['id']}",
+        json={
+            "application_url": "https://www.zhipin.com/job_detail/job1-new.html",
+        },
+    )
+    assert updated.status_code == 200
+    assert (
+        updated.json()["application_url"]
+        == "https://www.zhipin.com/job_detail/job1-new.html"
+    )
+
+    async with session_factory() as session:
+        refreshed_job = await session.get(Job, 1)
+        assert refreshed_job is not None
+        assert (
+            refreshed_job.source_url
+            == "https://www.zhipin.com/job_detail/job1-new.html"
+        )
+
+
+async def test_closed_status_merges_into_rejected(
+    application_context,
+):
+    client, session_factory = application_context
+    created = await client.post(
+        "/api/job-applications",
+        json={
+            "resume_id": 1,
+            "job_id": 2,
+            "channel": "官网",
+            "applied_at": "2026-10-28T12:00:00Z",
+        },
+    )
+    application_id = created.json()["id"]
+
+    async with session_factory() as session:
+        record = await session.get(JobApplication, application_id)
+        assert record is not None
+        record.status = "closed"
+        await session.commit()
+
+    listed = await client.get(
+        "/api/job-applications",
+        params={"status": "rejected"},
+    )
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["id"] == application_id
+    assert listed.json()[0]["status"] == "rejected"
+
+    patched = await client.patch(
+        f"/api/job-applications/{application_id}",
+        json={"status": "closed"},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["status"] == "rejected"

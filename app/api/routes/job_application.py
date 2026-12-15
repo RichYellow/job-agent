@@ -78,6 +78,10 @@ async def create_job_application_endpoint(
             detail="该简历已经存在此岗位的投递记录",
         )
 
+    resolved_url = request.application_url or job.source_url
+    if request.application_url and job.source_url != request.application_url:
+        job.source_url = request.application_url
+
     application, _ = await create_confirmed_application(
         session=session,
         resume_id=request.resume_id,
@@ -85,7 +89,7 @@ async def create_job_application_endpoint(
         source="manual",
         channel=request.channel,
         applied_at=request.applied_at,
-        application_url=request.application_url,
+        application_url=resolved_url,
         cover_letter=request.cover_letter,
         notes=request.notes,
     )

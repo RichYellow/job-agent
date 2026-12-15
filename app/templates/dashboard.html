@@ -3,7 +3,7 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/dashboard.css') }}"
+    href="{{ url_for('static', path='css/dashboard.css') }}?v=20261215-metric-links"
 >
 {% endblock %}
 
@@ -35,25 +35,25 @@
     </div>
 
     <div class="metrics">
-        <div class="metric">
+        <a class="metric" href="/ui/resumes">
             <span class="metric-label">简历数量</span>
             <strong id="resume-count" class="num">--</strong>
-        </div>
+        </a>
 
-        <div class="metric">
+        <a class="metric" href="/ui/jobs">
             <span class="metric-label">已收集岗位</span>
             <strong id="job-count" class="num">--</strong>
-        </div>
+        </a>
 
-        <div class="metric">
+        <a class="metric" href="/ui/matches">
             <span class="metric-label">匹配分析</span>
             <strong id="match-count" class="num">--</strong>
-        </div>
+        </a>
 
-        <div class="metric">
+        <a class="metric" href="/ui/applications">
             <span class="metric-label">投递记录</span>
             <strong id="application-count" class="num">--</strong>
-        </div>
+        </a>
     </div>
 </section>
 

@@ -77,7 +77,7 @@ def build_resume_layout_prompt(
 7. 严格返回一个 JSON 对象。
 
 排版规则：
-1. 默认目标为两页。
+1. 优先将内容精炼排布为黄金 1 页；仅当工作与项目经历非常丰富时采用 2 页。
 2. 页面过长时，优先压缩重复描述和段落间距。
 3. 不得通过小于允许范围的字号强行塞入页面。
 4. 项目按照与目标岗位的相关程度排序。
@@ -86,7 +86,7 @@ def build_resume_layout_prompt(
    summary、skills、education、
    work_experience、project_experience。
 7. template 只能是：
-   professional、modern、minimal。
+   professional（经典专业单栏）、modern（现代商务左竖条）、minimal（极简黑白网格）。
 8. density 只能是：
    compact、standard、comfortable。
 9. font_scale 范围为 0.85～1.05。
@@ -97,13 +97,13 @@ def build_resume_layout_prompt(
 {{
   "template": "professional",
   "density": "standard",
-  "target_pages": 2,
+  "target_pages": 1,
   "section_order": [
-    "summary",
-    "skills",
     "education",
     "work_experience",
-    "project_experience"
+    "project_experience",
+    "skills",
+    "summary"
   ],
   "font_scale": 1.0,
   "spacing_scale": 1.0,
@@ -197,6 +197,7 @@ def parse_resume_layout_response(
             "location": resume.location,
             "target_position": resume.target_position,
             "raw_text": resume.raw_text,
+            "layout_settings": resume.layout_settings,
             "is_default": False,
         }
     )

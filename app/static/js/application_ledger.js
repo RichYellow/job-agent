@@ -17,12 +17,15 @@ const applicationNodes = {
     cancelEdit: document.querySelector("#application-cancel-edit"),
     refresh: document.querySelector("#application-refresh"),
     list: document.querySelector("#application-list"),
+    listSummary: document.querySelector("#application-list-summary"),
     statusFilter: document.querySelector("#application-status-filter"),
     resumeFilter: document.querySelector("#application-resume-filter"),
+    statCards: Array.from(document.querySelectorAll(".application-stat-card[data-stat-status]")),
     totalCount: document.querySelector("#application-total-count"),
     contactingCount: document.querySelector("#application-contacting-count"),
     interviewingCount: document.querySelector("#application-interviewing-count"),
     offeredCount: document.querySelector("#application-offered-count"),
+    rejectedCount: document.querySelector("#application-rejected-count"),
 };
 
 const applicationState = {
@@ -38,8 +41,15 @@ const applicationStatusLabels = {
     interviewing: "面试中",
     offered: "已录用",
     rejected: "已拒绝",
-    closed: "已结束",
 };
+
+function normalizeApplicationStatus(status) {
+    return status === "closed" ? "rejected" : status;
+}
+
+function resolveApplicationJobUrl(application, job) {
+    return job?.source_url || application?.application_url || "";
+}
 
 const applicationSourceLabels = {
     manual: "手动补录",
@@ -136,23 +146,50 @@ function renderApplicationStatistics() {
     const items = applicationState.applications;
     applicationNodes.totalCount.textContent = String(items.length);
     applicationNodes.contactingCount.textContent = String(
-        items.filter((item) => item.status === "contacting").length
+        items.filter((item) => normalizeApplicationStatus(item.status) === "contacting").length
     );
     applicationNodes.interviewingCount.textContent = String(
-        items.filter((item) => item.status === "interviewing").length
+        items.filter((item) => normalizeApplicationStatus(item.status) === "interviewing").length
     );
     applicationNodes.offeredCount.textContent = String(
-        items.filter((item) => item.status === "offered").length
+        items.filter((item) => normalizeApplicationStatus(item.status) === "offered").length
     );
+    if (applicationNodes.rejectedCount) {
+        applicationNodes.rejectedCount.textContent = String(
+            items.filter((item) => normalizeApplicationStatus(item.status) === "rejected").length
+        );
+    }
 }
 
 function getFilteredApplications() {
-    const status = applicationNodes.statusFilter.value;
+    const status = normalizeApplicationStatus(applicationNodes.statusFilter.value);
     const resumeId = Number(applicationNodes.resumeFilter.value || 0);
     return applicationState.applications.filter((application) => (
-        (!status || application.status === status) &&
+        (!status || normalizeApplicationStatus(application.status) === status) &&
         (!resumeId || application.resume_id === resumeId)
     ));
+}
+
+function syncStatCardActiveState() {
+    const activeStatus = normalizeApplicationStatus(applicationNodes.statusFilter.value);
+    for (const card of applicationNodes.statCards) {
+        const cardStatus = card.dataset.statStatus || "";
+        const isActive = cardStatus === activeStatus;
+        card.classList.toggle("is-active", isActive);
+        card.setAttribute("aria-pressed", isActive ? "true" : "false");
+    }
+}
+
+function isFollowUpOverdue(application) {
+    if (!application?.next_follow_up_at) {
+        return false;
+    }
+    const status = normalizeApplicationStatus(application.status);
+    if (status === "offered" || status === "rejected") {
+        return false;
+    }
+    const time = Date.parse(application.next_follow_up_at);
+    return !Number.isNaN(time) && time < Date.now();
 }
 
 function renderApplicationCard(application) {
@@ -162,31 +199,38 @@ function renderApplicationCard(application) {
     const company = job?.company || "未知公司";
     const resumeName = resume?.resume_name || "简历已删除";
     const sourceLabel = applicationSourceLabels[application.source] || application.source;
-    const statusLabel = applicationStatusLabels[application.status] || application.status;
+    const normalizedStatus = normalizeApplicationStatus(application.status);
+    const statusLabel = applicationStatusLabels[normalizedStatus] || normalizedStatus;
+    const overdue = isFollowUpOverdue(application);
+    const followUpText = formatApplicationDateTime(application.next_follow_up_at) + (overdue ? "（已逾期）" : "");
     const notes = application.notes
         ? '<p class="application-card-notes">' + escapeApplicationHtml(application.notes) + "</p>"
         : "";
-    const link = application.application_url
-        ? '<a class="application-link" href="' + escapeApplicationHtml(application.application_url) + '" target="_blank" rel="noreferrer">查看投递页面</a>'
+    const resolvedUrl = resolveApplicationJobUrl(application, job);
+    const link = resolvedUrl
+        ? '<a class="application-link" href="' + escapeApplicationHtml(resolvedUrl) + '" target="_blank" rel="noreferrer">岗位链接 ↗</a>'
         : "";
 
     return (
         '<article class="application-card" data-application-id="' + application.id + '">' +
-            '<div class="application-card-heading">' +
-                '<div><h4>' + escapeApplicationHtml(jobTitle) + '</h4>' +
-                '<p>' + escapeApplicationHtml(company) + ' · ' + escapeApplicationHtml(resumeName) + '</p></div>' +
-                '<span class="application-status status-' + escapeApplicationHtml(application.status) + '">' + escapeApplicationHtml(statusLabel) + '</span>' +
+            '<div class="application-card-body">' +
+                '<div class="application-card-heading">' +
+                    '<div><h4>' + escapeApplicationHtml(jobTitle) + '</h4>' +
+                    '<p>' + escapeApplicationHtml(company) + ' · ' + escapeApplicationHtml(resumeName) + '</p></div>' +
+                    '<span class="application-status status-' + escapeApplicationHtml(normalizedStatus) + '">' + escapeApplicationHtml(statusLabel) + '</span>' +
+                '</div>' +
+                '<div class="application-card-grid">' +
+                    '<div><span>来源</span><strong>' + escapeApplicationHtml(sourceLabel) + '</strong></div>' +
+                    '<div><span>投递渠道</span><strong>' + escapeApplicationHtml(application.channel) + '</strong></div>' +
+                    '<div><span>投递时间</span><strong>' + escapeApplicationHtml(formatApplicationDateTime(application.applied_at)) + '</strong></div>' +
+                    '<div' + (overdue ? ' class="is-overdue"' : '') + '><span>下次跟进</span><strong>' + escapeApplicationHtml(followUpText) + '</strong></div>' +
+                '</div>' +
+                notes +
             '</div>' +
-            '<div class="application-card-grid">' +
-                '<div><span>来源</span><strong>' + escapeApplicationHtml(sourceLabel) + '</strong></div>' +
-                '<div><span>投递渠道</span><strong>' + escapeApplicationHtml(application.channel) + '</strong></div>' +
-                '<div><span>投递时间</span><strong>' + escapeApplicationHtml(formatApplicationDateTime(application.applied_at)) + '</strong></div>' +
-                '<div><span>下次跟进</span><strong>' + escapeApplicationHtml(formatApplicationDateTime(application.next_follow_up_at)) + '</strong></div>' +
-            '</div>' +
-            notes + link +
             '<footer class="application-card-footer">' +
                 '<span>更新于 ' + escapeApplicationHtml(formatApplicationDateTime(application.updated_at)) + '</span>' +
                 '<div class="application-card-actions">' +
+                    link +
                     '<button class="application-action" type="button" data-action="edit">编辑</button>' +
                     '<button class="application-action application-action-danger" type="button" data-action="delete">删除</button>' +
                 '</div>' +
@@ -195,10 +239,51 @@ function renderApplicationCard(application) {
     );
 }
 
+function renderApplicationListSummary(filteredCount) {
+    if (!applicationNodes.listSummary) {
+        return;
+    }
+    const status = normalizeApplicationStatus(applicationNodes.statusFilter.value);
+    const resumeId = Number(applicationNodes.resumeFilter.value || 0);
+    const hasFilter = Boolean(status || resumeId);
+    const totalCount = applicationState.applications.length;
+    if (!totalCount) {
+        applicationNodes.listSummary.hidden = true;
+        applicationNodes.listSummary.innerHTML = "";
+        return;
+    }
+    const parts = [];
+    if (status) {
+        parts.push("状态：" + (applicationStatusLabels[status] || status));
+    }
+    if (resumeId) {
+        const resume = getApplicationResume(resumeId);
+        if (resume) {
+            parts.push("简历：" + resume.resume_name);
+        }
+    }
+    const label = hasFilter
+        ? "当前筛选（" + parts.join(" · ") + "）：共 " + filteredCount + " 条"
+        : "共 " + filteredCount + " 条投递记录";
+    const clearButton = hasFilter
+        ? '<button class="application-clear-filter" type="button" data-action="clear-filter">查看全部</button>'
+        : "";
+    applicationNodes.listSummary.hidden = false;
+    applicationNodes.listSummary.innerHTML =
+        "<span>" + escapeApplicationHtml(label) + "</span>" + clearButton;
+}
+
 function renderApplicationList() {
+    syncStatCardActiveState();
     const applications = getFilteredApplications();
+    renderApplicationListSummary(applications.length);
     if (!applications.length) {
-        applicationNodes.list.innerHTML = '<div class="empty-state"><h3>暂无符合条件的投递记录</h3><p>完成投递后可在左侧补录。</p></div>';
+        const hasFilter = Boolean(
+            applicationNodes.statusFilter.value || applicationNodes.resumeFilter.value
+        );
+        applicationNodes.list.innerHTML = hasFilter
+            ? '<div class="empty-state"><h3>当前筛选条件下暂无投递记录</h3><p>点击上方“全部”卡片或切换筛选条件查看其他记录。</p></div>'
+            : '<div class="empty-state"><h3>暂无投递记录</h3><p>完成投递后可在左侧补录。</p></div>';
         return;
     }
     applicationNodes.list.innerHTML = applications.map(renderApplicationCard).join("");
@@ -229,13 +314,22 @@ function resetApplicationForm() {
     showApplicationFormMessage("", "");
 }
 
+function syncApplicationUrlFromSelectedJob() {
+    if (applicationNodes.id.value) {
+        return;
+    }
+    const selectedJob = getApplicationJob(Number(applicationNodes.job.value || 0));
+    applicationNodes.url.value = selectedJob?.source_url || "";
+}
+
 function fillApplicationForm(application) {
+    const job = getApplicationJob(application.job_id);
     applicationNodes.id.value = String(application.id);
     applicationNodes.resume.value = String(application.resume_id);
     applicationNodes.job.value = String(application.job_id);
-    applicationNodes.status.value = application.status;
+    applicationNodes.status.value = normalizeApplicationStatus(application.status);
     applicationNodes.channel.value = application.channel;
-    applicationNodes.url.value = application.application_url || "";
+    applicationNodes.url.value = resolveApplicationJobUrl(application, job);
     applicationNodes.appliedAt.value = toApplicationLocalDate(application.applied_at);
     applicationNodes.followUpAt.value = toApplicationLocalDate(application.next_follow_up_at);
     applicationNodes.coverLetter.value = application.cover_letter || "";
@@ -268,6 +362,8 @@ function applyApplicationPrefillFromQuery() {
     }
     if (applicationUrl) {
         applicationNodes.url.value = applicationUrl;
+    } else if (jobId) {
+        syncApplicationUrlFromSelectedJob();
     }
     if (matched) {
         showApplicationFormMessage("已预填简历与岗位，补充投递渠道和实际时间后保存即可。", "info");
@@ -369,8 +465,36 @@ applicationNodes.list.addEventListener("click", async (event) => {
     }
 });
 
+function applyStatCardFilter(card) {
+    const targetStatus = card.dataset.statStatus || "";
+    applicationNodes.statusFilter.value = targetStatus;
+    renderApplicationList();
+}
+
+for (const card of applicationNodes.statCards) {
+    card.addEventListener("click", () => applyStatCardFilter(card));
+    card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            applyStatCardFilter(card);
+        }
+    });
+}
+
+if (applicationNodes.listSummary) {
+    applicationNodes.listSummary.addEventListener("click", (event) => {
+        if (!event.target.closest('[data-action="clear-filter"]')) {
+            return;
+        }
+        applicationNodes.statusFilter.value = "";
+        applicationNodes.resumeFilter.value = "";
+        renderApplicationList();
+    });
+}
+
 applicationNodes.refresh.addEventListener("click", loadApplicationPageData);
 applicationNodes.cancelEdit.addEventListener("click", resetApplicationForm);
+applicationNodes.job.addEventListener("change", syncApplicationUrlFromSelectedJob);
 applicationNodes.statusFilter.addEventListener("change", renderApplicationList);
 applicationNodes.resumeFilter.addEventListener("change", renderApplicationList);
 

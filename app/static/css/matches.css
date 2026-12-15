@@ -370,8 +370,15 @@
     min-width: 82px;
 }
 
+.match-history-pagination .pagination-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
 .match-history-pagination span {
-    text-align: center;
+    text-align: left;
 }
 
 .match-history-item {

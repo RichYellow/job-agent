@@ -87,6 +87,11 @@ class Resume(Base):
         nullable=True,
     )
 
+    layout_settings: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
     is_default: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

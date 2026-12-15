@@ -15,9 +15,14 @@ ApplicationStatus = Literal[
     "interviewing",
     "offered",
     "rejected",
-    "closed",
 ]
 ApplicationSource = Literal["manual", "semi_auto", "full_auto"]
+
+
+def normalize_application_status(value: object) -> object:
+    if value == "closed":
+        return "rejected"
+    return value
 
 
 class ManualJobApplicationCreate(BaseModel):
@@ -47,6 +52,11 @@ class JobApplicationUpdate(BaseModel):
     notes: str | None = None
     next_follow_up_at: datetime | None = None
 
+    @field_validator("status", mode="before")
+    @classmethod
+    def merge_closed_into_rejected(cls, value: object) -> object:
+        return normalize_application_status(value)
+
 
 class JobApplicationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -64,6 +74,11 @@ class JobApplicationResponse(BaseModel):
     next_follow_up_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def merge_closed_into_rejected(cls, value: object) -> object:
+        return normalize_application_status(value)
 
     @field_validator(
         "applied_at",

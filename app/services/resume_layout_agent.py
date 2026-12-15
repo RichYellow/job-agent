@@ -86,6 +86,7 @@ async def generate_ai_formatted_resume(
     client: OpenAICompatibleClient,
     *,
     max_iterations: int = MAX_LAYOUT_ITERATIONS,
+    template: str | None = None,
 ) -> ResumeLayoutAgentResult:
     """Run design, render, review, and revision automatically."""
 
@@ -116,6 +117,7 @@ async def generate_ai_formatted_resume(
                 layout_plan.optimized_resume,
                 redact_private_data=True,
                 layout_plan=layout_plan,
+                template=template,
             )
 
             metrics = analyze_resume_pdf(
@@ -160,6 +162,7 @@ async def generate_ai_formatted_resume(
             best_candidate.layout_plan.optimized_resume,
             redact_private_data=False,
             layout_plan=best_candidate.layout_plan,
+            template=template,
         )
 
         final_metrics = analyze_resume_pdf(

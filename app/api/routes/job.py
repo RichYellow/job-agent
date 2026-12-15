@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_db
 from app.repositories.job import (
+    JobDeleteBlockedError,
     create_job,
     delete_job,
     get_job_by_id,
@@ -175,7 +176,13 @@ async def delete_job_endpoint(
     job_id: int,
     session: AsyncSession = Depends(get_db),
 ) -> Response:
-    deleted = await delete_job(session, job_id)
+    try:
+        deleted = await delete_job(session, job_id)
+    except JobDeleteBlockedError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
 
     if not deleted:
         raise HTTPException(

@@ -33,11 +33,30 @@
 }
 
 .metric {
-    padding: 20px 0 22px 22px;
+    display: block;
+    padding: 20px 16px 22px 22px;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 150ms ease;
+}
+
+.metric:hover {
+    background: var(--surface-sunken);
+}
+
+.metric:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+}
+
+.metric:hover .metric-label,
+.metric:hover strong {
+    color: var(--primary);
 }
 
 .metric:first-child {
-    padding-left: 4px;
+    padding-left: 12px;
 }
 
 .metric + .metric {

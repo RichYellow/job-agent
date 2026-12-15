@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 
 {% block page_styles %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/model_settings.css') }}?v=20261105-multi-model">
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', path='css/model_settings.css') }}?v=20261215-model-redesign"
+>
 {% endblock %}
 
 {% block content %}
@@ -10,97 +13,147 @@
         <div>
             <span class="feature-tag">模型配置</span>
             <h2>大模型与 API 设置</h2>
-            <p>保存多个 OpenAI Chat Completions 兼容模型，选择一个作为当前模型。API Key 仅保存在本机。</p>
+            <p>保存多个 OpenAI Chat Completions 兼容模型，随时切换当前生效模型。API Key 仅保存在本机。</p>
         </div>
         <button id="model-create" class="button button-primary" type="button">新增模型</button>
     </header>
 
-    <section class="model-config-list-panel">
-        <div class="panel-header">
-            <h3>已保存的模型</h3>
-            <p>当前模型会用于岗位解析、智能匹配、简历优化和浏览器岗位分析。</p>
-        </div>
-        <div id="model-config-list" class="model-config-list">
-            <div class="loading-state">正在读取模型配置……</div>
-        </div>
-    </section>
-
-    <form id="model-settings-form" class="model-settings-form">
-        <input id="model-config-id" type="hidden">
-        <div class="model-form-heading">
-            <div>
-                <span id="model-form-mode" class="feature-tag">新增模型</span>
-                <h3 id="model-form-title">新增模型配置</h3>
-                <p id="model-form-description">填写接口和模型信息；保存后可以单独测试。</p>
+    <div class="model-settings-grid">
+        <section class="model-config-list-panel">
+            <div class="panel-header">
+                <h3>已保存的模型</h3>
+                <p>点击卡片即可在右侧编辑；“当前使用”模型将用于岗位解析、智能匹配、简历优化与插件分析。</p>
             </div>
-        </div>
+            <div id="model-config-list" class="model-config-list">
+                <div class="loading-state">正在读取模型配置……</div>
+            </div>
+        </section>
 
-        <label class="field">
-            <span>配置名称</span>
-            <input id="model-config-name" required maxlength="100" placeholder="例如 DeepSeek Flash、GPT-4.1 mini">
-        </label>
+        <form id="model-settings-form" class="model-settings-form">
+            <input id="model-config-id" type="hidden">
+            <div class="model-form-heading">
+                <div>
+                    <span id="model-form-mode" class="feature-tag">新增模型</span>
+                    <h3 id="model-form-title">新增模型配置</h3>
+                    <p id="model-form-description">填写接口和模型信息；保存后可一键测试连通性。</p>
+                </div>
+                <button
+                    id="model-duplicate"
+                    class="button button-secondary"
+                    type="button"
+                    hidden
+                >
+                    复制为新配置
+                </button>
+            </div>
 
-        <div id="model-config-status" class="model-config-status">正在读取配置……</div>
+            <div class="model-presets">
+                <span class="model-presets-label">快捷填充服务商</span>
+                <div id="model-preset-list" class="model-preset-list">
+                    <button class="model-preset-chip" type="button" data-preset="deepseek">DeepSeek</button>
+                    <button class="model-preset-chip" type="button" data-preset="openai">OpenAI</button>
+                    <button class="model-preset-chip" type="button" data-preset="qwen">通义千问</button>
+                    <button class="model-preset-chip" type="button" data-preset="zhipu">智谱 GLM</button>
+                    <button class="model-preset-chip" type="button" data-preset="openrouter">OpenRouter</button>
+                    <button class="model-preset-chip" type="button" data-preset="ollama">本地 Ollama</button>
+                </div>
+            </div>
 
-        <label class="field">
-            <span>API Base URL</span>
-            <input id="model-base-url" type="url" required placeholder="https://api.openai.com/v1">
-        </label>
+            <div id="model-config-status" class="model-config-status">正在读取配置……</div>
 
-        <label class="field">
-            <span>模型名称</span>
-            <input id="model-name" required placeholder="例如 gpt-4.1-mini">
-        </label>
+            <div class="model-form-row">
+                <label class="field">
+                    <span>配置名称</span>
+                    <input
+                        id="model-config-name"
+                        required
+                        maxlength="100"
+                        placeholder="例如 DeepSeek Chat、GPT-4.1 mini"
+                    >
+                </label>
 
-        <label class="field">
-            <span>请求超时（秒）</span>
-            <input
-                id="model-timeout-seconds"
-                type="number"
-                min="1"
-                max="300"
-                step="1"
-                value="60"
-                required
-            >
-            <small>视觉模型处理较大岗位页面时建议设置为 120–180 秒。</small>
-        </label>
+                <label class="field">
+                    <span>请求超时（秒）</span>
+                    <input
+                        id="model-timeout-seconds"
+                        type="number"
+                        min="1"
+                        max="300"
+                        step="1"
+                        value="60"
+                        required
+                    >
+                </label>
+            </div>
 
-        <label class="field">
-            <span>API Key</span>
-            <input
-                id="model-api-key"
-                type="password"
-                autocomplete="new-password"
-                placeholder="留空表示保持当前密钥不变"
-            >
-            <small>出于安全考虑，已保存的密钥不会在页面中显示。</small>
-        </label>
+            <label class="field">
+                <span>API Base URL</span>
+                <input
+                    id="model-base-url"
+                    type="url"
+                    required
+                    placeholder="https://api.openai.com/v1"
+                >
+            </label>
 
-        <label class="field consent-field">
-            <span>
-                <input id="allow-page-screenshots" type="checkbox">
-                允许必要时向当前模型接口发送页面截图
-            </span>
-            <small>
-                仅在结构化信息不足时发送当前授权岗位页的可见截图；截图可能包含招聘者或个人资料信息。
-                更换 API 来源后需要重新勾选授权。
-            </small>
-        </label>
+            <label class="field">
+                <span>模型名称</span>
+                <input
+                    id="model-name"
+                    required
+                    placeholder="例如 gpt-4.1-mini"
+                >
+                <small>视觉模型处理较大岗位页面时，建议将超时设置为 120–180 秒。</small>
+            </label>
 
-        <div id="model-settings-message" class="form-message"></div>
+            <label class="field">
+                <span>API Key</span>
+                <div class="api-key-input-wrap">
+                    <input
+                        id="model-api-key"
+                        type="password"
+                        autocomplete="new-password"
+                        placeholder="留空表示保持当前密钥不变"
+                    >
+                    <button
+                        id="toggle-api-key-visibility"
+                        class="api-key-toggle"
+                        type="button"
+                        aria-label="显示或隐藏 API Key"
+                    >
+                        显示
+                    </button>
+                </div>
+                <small>出于安全考虑，已保存的密钥不会在页面中回显。</small>
+            </label>
 
-        <div class="model-settings-actions">
-            <button id="model-save" class="button button-primary" type="submit">保存模型</button>
-            <button id="model-test" class="button button-secondary" type="button" disabled>测试当前配置</button>
-            <button id="model-cancel-edit" class="button button-secondary" type="button">取消编辑</button>
-        </div>
-    </form>
+            <label class="field consent-field">
+                <span>
+                    <input id="allow-page-screenshots" type="checkbox">
+                    允许必要时向当前模型接口发送页面截图
+                </span>
+                <small>
+                    仅在结构化信息不足时发送当前授权岗位页的可见截图；截图可能包含招聘者或个人资料信息。
+                    更换 API 来源后需要重新勾选授权。
+                </small>
+            </label>
 
-    <section id="model-test-result" class="model-test-result" hidden></section>
+            <div id="model-settings-message" class="form-message"></div>
+
+            <div class="model-settings-actions">
+                <button id="model-save" class="button button-primary" type="submit">保存模型</button>
+                <button id="model-test" class="button button-secondary" type="button" disabled>测试当前配置</button>
+                <button id="model-cancel-edit" class="button button-secondary" type="button">取消编辑</button>
+            </div>
+
+            <section id="model-test-result" class="model-test-result" hidden></section>
+        </form>
+    </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='js/model_settings.js') }}?v=20261105-multi-model"></script>
+<script
+    src="{{ url_for('static', path='js/model_settings.js') }}?v=20261215-model-redesign"
+></script>
 {% endblock %}

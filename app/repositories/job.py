@@ -1,11 +1,24 @@
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import Job
+from app.database.models import ApplicationTask, Job, JobApplication
+from app.database.models.automation_task import ACTIVE_TASK_STATUSES
 from app.schemas.current_job_analysis import BrowserJobSnapshot
 from app.schemas.job import JobCreate, JobUpdate
+
+
+ACTIVE_APPLICATION_STATUSES = (
+    "submitted",
+    "contacting",
+    "interviewing",
+    "offered",
+)
+
+
+class JobDeleteBlockedError(ValueError):
+    """Raised when a job cannot be deleted due to active downstream records."""
 
 
 TRACKING_QUERY_KEYS = {
@@ -196,6 +209,28 @@ async def delete_job(
 
     if job is None:
         return False
+
+    active_task_count = await session.scalar(
+        select(func.count(ApplicationTask.id)).where(
+            ApplicationTask.job_id == job_id,
+            ApplicationTask.status.in_(ACTIVE_TASK_STATUSES),
+        )
+    )
+    if active_task_count:
+        raise JobDeleteBlockedError(
+            "该岗位存在进行中的自动化投递任务，请先取消或完成后再删除"
+        )
+
+    active_application_count = await session.scalar(
+        select(func.count(JobApplication.id)).where(
+            JobApplication.job_id == job_id,
+            JobApplication.status.in_(ACTIVE_APPLICATION_STATUSES),
+        )
+    )
+    if active_application_count:
+        raise JobDeleteBlockedError(
+            "该岗位存在进行中的投递记录，请先处理投递记录或将其设为忽略"
+        )
 
     await session.delete(job)
     await session.commit()

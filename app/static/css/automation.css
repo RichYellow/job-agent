@@ -374,8 +374,15 @@
     min-width: 82px;
 }
 
+.automation-task-pagination .pagination-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
 .automation-task-pagination span {
-    text-align: center;
+    text-align: left;
 }
 
 .automation-task-maintenance {

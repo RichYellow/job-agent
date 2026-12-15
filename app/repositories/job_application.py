@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import JobApplication
+from app.database.models import Job, JobApplication
 from app.schemas.job_application import JobApplicationUpdate
 
 
@@ -33,9 +33,14 @@ async def list_job_applications(
         )
 
     if status is not None:
-        statement = statement.where(
-            JobApplication.status == status
-        )
+        if status in {"rejected", "closed"}:
+            statement = statement.where(
+                JobApplication.status.in_(("rejected", "closed"))
+            )
+        else:
+            statement = statement.where(
+                JobApplication.status == status
+            )
 
     statement = statement.order_by(
         JobApplication.updated_at.desc()
@@ -76,6 +81,23 @@ async def update_job_application(
 
     for field_name, value in changes.items():
         setattr(application, field_name, value)
+
+    if "application_url" in changes:
+        job_result = await session.execute(
+            select(Job).where(Job.id == application.job_id)
+        )
+        job = job_result.scalar_one_or_none()
+        if job is not None:
+            job.source_url = application.application_url
+
+        sibling_result = await session.execute(
+            select(JobApplication).where(
+                JobApplication.job_id == application.job_id,
+                JobApplication.id != application.id,
+            )
+        )
+        for sibling in sibling_result.scalars().all():
+            sibling.application_url = application.application_url
 
     await session.commit()
     await session.refresh(application)

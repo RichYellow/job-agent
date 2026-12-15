@@ -5,7 +5,7 @@
 
 .application-statistics {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     border: var(--rule);
     border-radius: var(--radius-lg);
     background: var(--surface);
@@ -13,12 +13,55 @@
 }
 
 .application-stat-card {
+    position: relative;
     display: flex;
     min-height: 96px;
     align-items: center;
     gap: 14px;
     padding: 20px 22px;
     background: transparent;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 150ms ease;
+}
+
+.application-stat-card:hover {
+    background: var(--surface-sunken);
+}
+
+.application-stat-card:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+}
+
+.application-stat-card.is-active {
+    background: #f7f5ef;
+}
+
+.application-stat-card.is-active::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    background: var(--primary);
+    content: "";
+}
+
+.application-stat-card.stat-planned.is-active::after {
+    background: var(--warn);
+}
+
+.application-stat-card.stat-progress.is-active::after {
+    background: var(--accent);
+}
+
+.application-stat-card.stat-offered.is-active::after {
+    background: var(--ok);
+}
+
+.application-stat-card.stat-rejected.is-active::after {
+    background: var(--danger);
 }
 
 .application-stat-card + .application-stat-card {
@@ -94,6 +137,12 @@
     border-color: #c9ddd2;
 }
 
+.stat-rejected .application-stat-icon {
+    color: var(--danger);
+    background: var(--danger-wash);
+    border-color: #e3beb8;
+}
+
 .applications-layout {
     grid-template-columns:
         minmax(360px, 0.78fr)
@@ -150,16 +199,50 @@
     background: #f7f5ef;
 }
 
+.application-list-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding: 0 2px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.application-list-summary[hidden] {
+    display: none;
+}
+
+.application-clear-filter {
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--primary);
+    background: var(--surface);
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 600;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease;
+}
+
+.application-clear-filter:hover {
+    border-color: var(--primary);
+    background: var(--primary-wash);
+}
+
 .application-list {
     display: grid;
-    gap: 13px;
-    margin-top: 18px;
+    gap: 14px;
+    margin-top: 14px;
 }
 
 .application-card {
     overflow: hidden;
     border: 1px solid #e2ddd1;
-    border-radius: 15px;
+    border-radius: 14px;
     background: var(--surface);
     transition:
         border-color 160ms ease,
@@ -169,8 +252,168 @@
 
 .application-card:hover {
     border-color: #c9d1d9;
-    box-shadow: 0 10px 28px rgb(16 24 40 / 7%);
+    box-shadow: 0 8px 24px rgb(16 24 40 / 6%);
     transform: translateY(-1px);
+}
+
+.application-card-body {
+    padding: 18px 20px 16px;
+}
+
+.application-card-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.application-card-heading > div {
+    min-width: 0;
+}
+
+.application-card-heading h4 {
+    overflow: hidden;
+    margin: 0;
+    color: var(--ink);
+    font-size: 15.5px;
+    font-weight: 650;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.application-card-heading p {
+    overflow: hidden;
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.application-card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.application-card-grid > div {
+    min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid #ece8de;
+    border-radius: 9px;
+    background: #faf8f3;
+}
+
+.application-card-grid > div > span {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.application-card-grid > div > strong {
+    display: block;
+    overflow: hidden;
+    color: var(--ink-soft);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.application-card-grid > div.is-overdue {
+    border-color: #e6c6c1;
+    background: var(--danger-wash);
+}
+
+.application-card-grid > div.is-overdue > strong {
+    color: var(--danger);
+}
+
+.application-card-notes {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-left: 3px solid #cfd6dd;
+    border-radius: 0 8px 8px 0;
+    color: var(--ink-soft);
+    background: #faf8f3;
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.application-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border: 1px solid #cdd6dd;
+    border-radius: 7px;
+    color: var(--primary);
+    background: var(--surface);
+    font-size: 11.5px;
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease;
+}
+
+.application-link:hover {
+    border-color: var(--primary);
+    background: var(--primary-wash);
+}
+
+.application-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.application-card-footer > span {
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+.application-action {
+    padding: 5px 11px;
+    border: 1px solid #cdd6dd;
+    border-radius: 7px;
+    color: var(--primary);
+    background: var(--primary-wash);
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 600;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease;
+}
+
+.application-action:hover {
+    border-color: var(--primary);
+}
+
+.application-action-danger {
+    border-color: #e3beb8;
+    color: var(--danger);
+    background: var(--danger-wash);
+}
+
+.application-action-danger:hover {
+    border-color: var(--danger);
+}
+
+.error-state {
+    padding: 20px;
+    border: 1px solid #e3beb8;
+    border-radius: 12px;
+    color: var(--danger);
+    background: var(--danger-wash);
+    font-size: 13px;
 }
 
 .application-card-main {
@@ -201,6 +444,39 @@
     margin: 6px 0 0;
     color: var(--muted);
     font-size: 12px;
+}
+
+.application-status {
+    flex: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.application-status.status-submitted {
+    color: var(--primary);
+    background: var(--primary-wash);
+}
+
+.application-status.status-contacting {
+    color: var(--warn);
+    background: var(--warn-wash);
+}
+
+.application-status.status-interviewing {
+    color: var(--accent);
+    background: var(--accent-wash);
+}
+
+.application-status.status-offered {
+    color: var(--ok);
+    background: var(--ok-wash);
+}
+
+.application-status.status-rejected {
+    color: var(--danger);
+    background: var(--danger-wash);
 }
 
 .application-status-badge {
@@ -390,7 +666,7 @@
 
 @media (max-width: 1350px) {
     .application-statistics {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     }
 }
 
@@ -398,11 +674,13 @@
     .application-statistics,
     .application-form-row,
     .application-filters,
-    .application-meta {
+    .application-meta,
+    .application-card-grid {
         grid-template-columns: 1fr;
     }
 
     .application-card-header,
+    .application-card-heading,
     .application-card-footer {
         align-items: flex-start;
         flex-direction: column;

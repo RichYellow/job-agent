@@ -427,14 +427,16 @@ function renderAutomationTaskPagination() {
     const totalPages = automationState.taskTotalPages;
     automationNodes.taskPagination.hidden = false;
     automationNodes.taskPagination.innerHTML =
-        '<button class="button button-secondary" type="button" data-task-page="' +
-            (page - 1) + '" ' + (page <= 1 ? "disabled" : "") +
-        '>上一页</button>' +
         '<span>第 ' + page + ' / ' + totalPages + ' 页 · 共 ' +
             automationState.taskTotal + ' 条</span>' +
-        '<button class="button button-secondary" type="button" data-task-page="' +
-            (page + 1) + '" ' + (page >= totalPages ? "disabled" : "") +
-        '>下一页</button>';
+        '<div class="pagination-actions">' +
+            '<button class="button button-secondary" type="button" data-task-page="' +
+                (page - 1) + '" ' + (page <= 1 ? "disabled" : "") +
+            '>上一页</button>' +
+            '<button class="button button-secondary" type="button" data-task-page="' +
+                (page + 1) + '" ' + (page >= totalPages ? "disabled" : "") +
+            '>下一页</button>' +
+        '</div>';
 }
 
 function applyAutomationTaskPage(taskPage) {

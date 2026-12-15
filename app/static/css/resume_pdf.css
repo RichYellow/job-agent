@@ -1,5 +1,37 @@
+/* ==========================================================================
+   简历 PDF 与实时预览通用基础样式 + 三套差异化模板
+   模板：
+   - template-professional : 经典专业（对标 Jake's Resume / 大厂校招单栏）
+   - template-modern       : 现代商务（对标超级简历 / 木及简历精致现代风）
+   - template-minimal      : 极简网格（对标 RenderCV / 瑞士黑白留白风）
+   ========================================================================== */
+
 @page {
     size: A4;
+    margin: 14mm 16mm 14mm 16mm;
+}
+
+:root {
+    --font-sans:
+        "Inter",
+        "Segoe UI",
+        "PingFang SC",
+        "Hiragino Sans GB",
+        "Source Han Sans SC",
+        "Noto Sans CJK SC",
+        "Microsoft YaHei",
+        sans-serif;
+
+    --ink-primary: #111827;
+    --ink-body: #1f2937;
+    --ink-secondary: #4b5563;
+    --ink-muted: #6b7280;
+    --accent: #1e3a5f;
+    --accent-soft: #eef3f8;
+    --accent-border: #d5e0ec;
+    --rule-strong: #1e293b;
+    --rule-light: #d1d5db;
+    --highlight-ink: #0f172a;
 }
 
 * {
@@ -7,19 +39,18 @@
 }
 
 html {
-    font-size: 10pt;
+    font-size: 9.5pt;
 }
 
 body {
     margin: 0;
-    color: #263247;
+    color: var(--ink-body);
     background: #ffffff;
-    font-family:
-        "Microsoft YaHei",
-        "Noto Sans CJK SC",
-        "PingFang SC",
-        sans-serif;
-    line-height: 1.55;
+    font-family: var(--font-sans);
+    font-size: 9.4pt;
+    line-height: 1.52;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
 }
@@ -28,202 +59,687 @@ body {
     width: 100%;
 }
 
-.resume-header {
-    padding-bottom: 11px;
-    border-bottom: 2px solid #3159a7;
+/* ---------- 通用基础元素 ---------- */
+
+.header-main {
+    min-width: 0;
+}
+
+.header-photo {
+    width: 23mm;
+    height: 32.2mm;
+    flex: none;
+    overflow: hidden;
+    border: 1px solid var(--rule-light);
+    background: #f8fafc;
+}
+
+.header-photo.photo-rounded {
+    border-radius: 4px;
+}
+
+.header-photo.photo-rect {
+    border-radius: 0;
+}
+
+.header-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+}
+
+.photo-redacted {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: var(--ink-muted);
+    background: #f1f5f9;
+    font-size: 7.5pt;
+    letter-spacing: 0.04em;
     text-align: center;
 }
 
 .resume-header h1 {
     margin: 0;
-    color: #1b1d21;
-    font-size: 23pt;
-    line-height: 1.25;
-    letter-spacing: 2px;
+    color: var(--ink-primary);
+    font-weight: 700;
+    line-height: 1.2;
 }
 
 .target-position {
-    margin: 4px 0 6px;
-    color: #3159a7;
-    font-size: 11pt;
-    font-weight: 700;
+    margin: 0;
+    color: var(--accent);
+    font-weight: 600;
+    line-height: 1.35;
 }
 
 .contact-list {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px 0;
-    color: #68758a;
-    font-size: 8.8pt;
+    align-items: center;
+    color: var(--ink-secondary);
+    font-size: 8.6pt;
+    font-variant-numeric: tabular-nums;
 }
 
-.contact-list span {
+.contact-item {
     display: inline-flex;
     align-items: center;
+    gap: 4px;
 }
 
-.contact-list span + span::before {
-    margin: 0 9px;
-    color: #a9b2c2;
-    content: "·";
+.contact-icon {
+    display: none;
+    width: 11px;
+    height: 11px;
+    flex: none;
+    color: var(--accent);
+    opacity: 0.85;
 }
 
 .resume-section {
-    margin-top: 11px;
+    margin-top: 13.5px;
 }
 
-.resume-section > h2 {
-    display: flex;
-    align-items: center;
-    gap: 9px;
+.section-title {
     margin: 0 0 7px;
-    color: #294c9b;
-    font-size: 11.5pt;
-    line-height: 1.4;
+    color: var(--accent);
+    font-size: 10.6pt;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0.03em;
+    break-after: avoid;
     break-after: avoid-page;
     page-break-after: avoid;
 }
 
-.resume-section > h2::after {
-    height: 1px;
-    background: #dbe5f7;
-    content: "";
-    flex: 1;
+.section-summary,
+.section-skills {
+    break-inside: avoid;
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+}
+
+.section-body {
+    min-width: 0;
 }
 
 .summary-text {
     margin: 0;
-    color: #3f4a5c;
-    text-align: justify;
-    white-space: normal;
+    color: var(--ink-body);
+    font-size: 9.2pt;
+    line-height: 1.5;
+    text-align: left;
     orphans: 2;
     widows: 2;
 }
 
-.skill-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px 6px;
+.skill-group-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-.skill-item {
-    padding: 3px 9px;
-    border: 1px solid #d7e2f5;
-    border-radius: 999px;
-    color: #31558f;
-    background: #f3f7ff;
-    font-size: 8.7pt;
-    line-height: 1.4;
+.skill-group-item {
+    margin: 2px 0;
+    color: var(--ink-body);
+    font-size: 9.1pt;
+    line-height: 1.48;
+}
+
+.skill-group-label {
+    color: var(--ink-primary);
+    font-weight: 600;
 }
 
 .resume-entry {
-    margin-bottom: 8px;
-    break-inside: auto;
-    page-break-inside: auto;
+    margin-bottom: 10.5px;
+    break-inside: avoid;
+    break-inside: avoid-page;
+    page-break-inside: avoid;
 }
 
 .resume-entry:last-child {
     margin-bottom: 0;
 }
 
-.education-entry {
-    break-inside: avoid-page;
-    page-break-inside: avoid;
-}
-
 .entry-heading {
     display: flex;
-    align-items: flex-start;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 3px;
+    gap: 12px;
+    margin-bottom: 2.5px;
     break-after: avoid-page;
     page-break-after: avoid;
 }
 
-.entry-heading > div {
+.entry-title-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1px 0;
     min-width: 0;
 }
 
 .entry-heading h3 {
     margin: 0;
-    color: #202b3d;
-    font-size: 10.3pt;
-    line-height: 1.4;
+    color: var(--ink-primary);
+    font-size: 9.9pt;
+    font-weight: 700;
+    line-height: 1.35;
 }
 
 .entry-subtitle {
-    margin: 1px 0 0;
-    color: #59667a;
-    font-size: 9pt;
+    color: var(--ink-secondary);
+    font-size: 9.1pt;
+    font-weight: 500;
+    line-height: 1.35;
 }
 
 .entry-date {
     flex: none;
-    padding-top: 1px;
-    color: #778397;
-    font-size: 8.3pt;
+    color: var(--ink-muted);
+    font-size: 8.5pt;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
-.entry-description,
 .technology-list {
-    margin: 3px 0 0;
-    color: #465267;
-    font-size: 9pt;
-    text-align: justify;
-    white-space: normal;
-    orphans: 2;
-    widows: 2;
-}
-
-.technology-list {
-    color: #3d5277;
+    margin: 2px 0 3px;
+    color: var(--ink-secondary);
+    font-size: 8.7pt;
+    line-height: 1.42;
     break-after: avoid-page;
     page-break-after: avoid;
 }
 
+.tech-label {
+    color: var(--ink-primary);
+    font-weight: 600;
+}
+
+.entry-description {
+    margin: 3px 0 0;
+    color: var(--ink-body);
+    font-size: 9.2pt;
+    line-height: 1.54;
+    text-align: left;
+    orphans: 2;
+    widows: 2;
+}
+
 .achievement-list {
     margin: 4px 0 0;
-    padding-left: 18px;
-    color: #465267;
-    font-size: 9pt;
+    padding-left: 15px;
+    color: var(--ink-body);
+    font-size: 9.2pt;
+    line-height: 1.52;
 }
 
 .achievement-list li {
-    margin: 2px 0;
+    margin: 2.5px 0;
     padding-left: 1px;
-    text-align: justify;
+    text-align: left;
     break-inside: avoid-page;
     page-break-inside: avoid;
     orphans: 2;
     widows: 2;
 }
 
+.achievement-list li::marker {
+    color: var(--ink-muted);
+    font-size: 8pt;
+}
+
+.keyword-highlight {
+    color: var(--highlight-ink);
+    font-weight: 700;
+}
+
+/* ==========================================================================
+   模板一：professional（经典专业 · Jake's Resume / 大厂校招单栏风）
+   特点：居中抬头、墨蓝细横线、单行紧凑经历头、点分纯文本技能流、高信息密度
+   ========================================================================== */
+
+body.template-professional {
+    --ink-primary: #111827;
+    --ink-body: #1f2937;
+    --ink-secondary: #475569;
+    --ink-muted: #64748b;
+    --accent: #1b365d;
+    --rule-strong: #1b365d;
+    --rule-light: #cbd5e1;
+    --highlight-ink: #0f294a;
+}
+
+body.template-professional .resume-header {
+    padding-bottom: 8px;
+    border-bottom: 1.5px solid var(--rule-strong);
+    text-align: center;
+}
+
+body.template-professional .resume-header.has-photo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 10px;
+    text-align: left;
+}
+
+body.template-professional .resume-header.has-photo .header-main {
+    flex: 1;
+}
+
+body.template-professional .resume-header.has-photo .contact-list {
+    justify-content: flex-start;
+    margin-top: 6px;
+}
+
+body.template-professional .resume-header.has-photo .header-photo {
+    border-color: var(--accent-border);
+}
+
+body.template-professional .resume-header h1 {
+    font-size: 18.5pt;
+    letter-spacing: 2px;
+}
+
+body.template-professional .target-position {
+    margin-top: 3px;
+    font-size: 9.8pt;
+    letter-spacing: 0.03em;
+}
+
+body.template-professional .contact-list {
+    justify-content: center;
+    gap: 3px 0;
+    margin-top: 4px;
+}
+
+body.template-professional .contact-item + .contact-item::before {
+    margin: 0 8px;
+    color: #94a3b8;
+    content: "|";
+    font-weight: 400;
+}
+
+body.template-professional .section-title {
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--rule-light);
+}
+
+body.template-professional .entry-subtitle::before {
+    margin: 0 6px;
+    color: #94a3b8;
+    content: "·";
+}
+
+body.template-professional .skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 0;
+    color: var(--ink-body);
+    font-size: 9.2pt;
+    line-height: 1.62;
+}
+
+body.template-professional .skill-item {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+}
+
+body.template-professional .skill-item:not(:last-child)::after {
+    margin: 0 7px;
+    color: #94a3b8;
+    content: "·";
+}
+
+body.template-professional .project-entry.is-highlighted {
+    padding-left: 8px;
+    border-left: 2px solid var(--accent);
+}
+
+/* ==========================================================================
+   模板二：modern（现代商务 · 超级简历 / 木及简历精致现代风）
+   特点：左对齐抬头 + 矢量微图标、藏青色左侧竖条模块标题、极克制微灰词条
+   ========================================================================== */
+
+body.template-modern {
+    --ink-primary: #0f172a;
+    --ink-body: #263142;
+    --ink-secondary: #475569;
+    --ink-muted: #64748b;
+    --accent: #1d4e68;
+    --accent-soft: #eef4f7;
+    --rule-strong: #1d4e68;
+    --rule-light: #dbe4ea;
+    --highlight-ink: #123c52;
+}
+
+body.template-modern .resume-header {
+    padding: 0 0 9px;
+    border-bottom: 1.5px solid var(--rule-strong);
+}
+
+body.template-modern .resume-header .header-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px 18px;
+    width: 100%;
+}
+
+body.template-modern .resume-header.has-photo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 10px;
+}
+
+body.template-modern .resume-header.has-photo .header-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 7px;
+    width: auto;
+}
+
+body.template-modern .resume-header.has-photo .header-photo {
+    border-color: var(--accent-border);
+}
+
+body.template-modern .header-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+}
+
+body.template-modern .resume-header h1 {
+    font-size: 19pt;
+    letter-spacing: 0.8px;
+    color: var(--accent);
+}
+
+body.template-modern .target-position {
+    padding: 1.5px 8px;
+    border-radius: 3px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 9pt;
+    font-weight: 600;
+}
+
+body.template-modern .contact-list {
+    gap: 4px 14px;
+    color: var(--ink-secondary);
+}
+
+body.template-modern .contact-icon {
+    display: inline-block;
+}
+
+body.template-modern .section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6.5px;
+    color: var(--accent);
+    font-size: 10.5pt;
+}
+
+body.template-modern .section-title::before {
+    width: 3px;
+    height: 13px;
+    border-radius: 1.5px;
+    background: var(--accent);
+    content: "";
+    flex: none;
+}
+
+body.template-modern .section-title::after {
+    height: 1px;
+    background: var(--rule-light);
+    content: "";
+    flex: 1;
+}
+
+body.template-modern .entry-title-group {
+    align-items: center;
+    gap: 3px 8px;
+}
+
+body.template-modern .entry-subtitle {
+    padding: 0.5px 6px;
+    border-radius: 3px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 8.4pt;
+    font-weight: 600;
+}
+
+body.template-modern .skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 5px;
+}
+
+body.template-modern .skill-item {
+    padding: 1.5px 7px;
+    border: 1px solid var(--accent-border);
+    border-radius: 3px;
+    background: var(--accent-soft);
+    color: var(--ink-body);
+    font-size: 8.5pt;
+    line-height: 1.4;
+}
+
+body.template-modern .technology-list {
+    color: var(--ink-secondary);
+}
+
+body.template-modern .achievement-list li::marker {
+    color: var(--accent);
+}
+
+body.template-modern .project-entry.is-highlighted {
+    padding: 5px 8px;
+    border-left: 2.5px solid var(--accent);
+    border-radius: 0 4px 4px 0;
+    background: #f8fbfc;
+}
+
+/* ==========================================================================
+   模板三：minimal（极简网格 · RenderCV / 瑞士黑白留白风）
+   特点：纯黑白灰零彩色干扰、左右双栏抬头、左栏模块标题 + 右栏内容优雅网格
+   ========================================================================== */
+
+body.template-minimal {
+    --ink-primary: #111111;
+    --ink-body: #262626;
+    --ink-secondary: #525252;
+    --ink-muted: #737373;
+    --accent: #111111;
+    --rule-strong: #171717;
+    --rule-light: #e5e5e5;
+    --highlight-ink: #000000;
+}
+
+body.template-minimal .resume-header {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule-strong);
+}
+
+body.template-minimal .resume-header .header-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+}
+
+body.template-minimal .resume-header.has-photo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+body.template-minimal .resume-header.has-photo .header-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+}
+
+body.template-minimal .resume-header.has-photo .contact-list {
+    justify-content: flex-start;
+    text-align: left;
+}
+
+body.template-minimal .resume-header h1 {
+    font-size: 19pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+body.template-minimal .target-position {
+    margin-top: 3px;
+    color: var(--ink-secondary);
+    font-size: 9.2pt;
+    font-weight: 500;
+}
+
+body.template-minimal .contact-list {
+    justify-content: flex-end;
+    gap: 2px 0;
+    color: var(--ink-secondary);
+    text-align: right;
+}
+
+body.template-minimal .contact-item + .contact-item::before {
+    margin: 0 7px;
+    color: #a3a3a3;
+    content: "/";
+}
+
+body.template-minimal .resume-section {
+    position: relative;
+    display: block;
+    margin-top: 12px;
+    padding: 12px 0 0 86px;
+    border-top: 1px solid var(--rule-light);
+}
+
+body.template-minimal .resume-header + .resume-section {
+    margin-top: 13px;
+    padding-top: 0;
+    border-top: none;
+}
+
+body.template-minimal .section-title {
+    position: absolute;
+    top: 13px;
+    left: 0;
+    width: 68px;
+    margin: 0;
+    color: var(--accent);
+    font-size: 9.4pt;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+body.template-minimal .resume-header + .resume-section > .section-title {
+    top: 1px;
+}
+
+body.template-minimal .section-body {
+    display: block;
+    min-width: 0;
+}
+
+body.template-minimal .entry-subtitle::before {
+    margin: 0 6px;
+    color: #a3a3a3;
+    content: "—";
+}
+
+body.template-minimal .skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 0;
+    color: var(--ink-body);
+    font-size: 9.2pt;
+    line-height: 1.62;
+}
+
+body.template-minimal .skill-item {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+}
+
+body.template-minimal .skill-item:not(:last-child)::after {
+    margin: 0 6px;
+    color: #a3a3a3;
+    content: "/";
+}
+
+body.template-minimal .project-entry.is-highlighted {
+    padding-left: 8px;
+    border-left: 1.5px solid var(--accent);
+}
+
+/* ==========================================================================
+   屏幕预览态（浏览器内 A4 仿真纸张）与打印态
+   ========================================================================== */
+
 @media screen {
     body {
-        padding: 28px;
-        background: #edf1f7;
+        padding: 20px 18px 28px;
+        background: #e9ecf1;
     }
 
     .resume-page {
-        max-width: 210mm;
+        width: 210mm;
+        max-width: 100%;
         min-height: 297mm;
         margin: 0 auto;
-        padding: 12mm 14mm;
+        padding: 14mm 16mm;
+        border-radius: 2px;
         background: #ffffff;
-        box-shadow: 0 16px 45px rgb(35 48 74 / 12%);
+        box-shadow:
+            0 1px 2px rgb(15 23 42 / 6%),
+            0 12px 32px rgb(15 23 42 / 10%);
     }
 }
 
 @media print {
     body {
+        padding: 0;
         background: #ffffff;
     }
-}
 
-.keyword-highlight {
-    color: #203d70;
-    font-weight: 700;
+    .resume-page {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+    }
 }

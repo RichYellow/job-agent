@@ -3,7 +3,7 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/resumes.css') }}?v=20261109-resume-pagination"
+    href="{{ url_for('static', path='css/resumes.css') }}?v=20261215-workbench-v1"
 >
 {% endblock %}
 
@@ -402,10 +402,274 @@
         ></nav>
     </article>
 </div>
+
+<div
+    id="resume-preview-modal"
+    class="resume-preview-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="resume-preview-title"
+    hidden
+>
+    <div class="resume-preview-backdrop" data-close-preview></div>
+
+    <div class="resume-preview-dialog">
+        <div class="resume-preview-header">
+            <div class="resume-preview-heading">
+                <div class="preview-title-row">
+                    <h3 id="resume-preview-title">简历排版工作台</h3>
+                    <span
+                        id="preview-save-status"
+                        class="preview-save-status"
+                        aria-live="polite"
+                    >
+                        已保存
+                    </span>
+                </div>
+                <p id="resume-preview-subtitle">
+                    自定义模板、主题色、证件照与模块顺序，实时预览 A4 导出效果
+                </p>
+            </div>
+
+            <div class="resume-preview-actions">
+                <a
+                    id="preview-download-raw"
+                    class="resume-action resume-action-export"
+                    href="#"
+                    download
+                >
+                    下载原始 PDF
+                </a>
+
+                <button
+                    id="preview-download-highlighted"
+                    class="resume-action resume-action-match"
+                    type="button"
+                >
+                    下载重点版 PDF
+                </button>
+
+                <button
+                    id="close-resume-preview"
+                    class="resume-preview-close"
+                    type="button"
+                    aria-label="关闭预览"
+                    data-close-preview
+                >
+                    ✕
+                </button>
+            </div>
+        </div>
+
+        <div class="resume-workbench">
+            <aside class="workbench-sidebar" aria-label="简历排版控制台">
+                <section class="workbench-group">
+                    <div class="workbench-group-head">
+                        <h4>排版模板</h4>
+                    </div>
+
+                    <div
+                        id="resume-preview-tabs"
+                        class="workbench-template-list"
+                        role="radiogroup"
+                        aria-label="选择简历模板"
+                    >
+                        <button
+                            class="workbench-template-card is-active"
+                            type="button"
+                            data-preview-template="professional"
+                            aria-checked="true"
+                            role="radio"
+                        >
+                            <strong>经典专业</strong>
+                            <small>居中抬头 · 单栏高密度 · 适合校招与大厂</small>
+                        </button>
+
+                        <button
+                            class="workbench-template-card"
+                            type="button"
+                            data-preview-template="modern"
+                            aria-checked="false"
+                            role="radio"
+                        >
+                            <strong>现代商务</strong>
+                            <small>左对齐微图标 · 竖条标题 · 现代精致感</small>
+                        </button>
+
+                        <button
+                            class="workbench-template-card"
+                            type="button"
+                            data-preview-template="minimal"
+                            aria-checked="false"
+                            role="radio"
+                        >
+                            <strong>极简网格</strong>
+                            <small>瑞士左栏标题 · 克制留白 · 黑白打印极佳</small>
+                        </button>
+                    </div>
+                </section>
+
+                <section class="workbench-group">
+                    <div class="workbench-group-head">
+                        <h4>主题色</h4>
+                        <button
+                            id="reset-accent-color"
+                            class="workbench-link-btn"
+                            type="button"
+                        >
+                            恢复默认
+                        </button>
+                    </div>
+
+                    <div
+                        id="accent-color-presets"
+                        class="color-swatch-row"
+                        role="group"
+                        aria-label="预设主题色"
+                    ></div>
+
+                    <div class="color-custom-row">
+                        <label class="color-picker-trigger">
+                            <input
+                                id="custom-accent-picker"
+                                type="color"
+                                value="#1b365d"
+                                aria-label="自定义主题色"
+                            >
+                            <span>自定义取色</span>
+                        </label>
+                        <code id="accent-color-hex" class="color-hex-code">模板默认</code>
+                    </div>
+
+                    <div
+                        id="accent-contrast-warning"
+                        class="contrast-warning"
+                        hidden
+                    >
+                        <span id="accent-contrast-text"></span>
+                        <button
+                            id="darken-accent-color"
+                            class="contrast-fix-btn"
+                            type="button"
+                        >
+                            一键调深
+                        </button>
+                    </div>
+                </section>
+
+                <section class="workbench-group">
+                    <div class="workbench-group-head">
+                        <h4>证件照位</h4>
+                        <label class="workbench-toggle">
+                            <input id="toggle-resume-photo" type="checkbox">
+                            <span>显示</span>
+                        </label>
+                    </div>
+
+                    <div class="photo-control-box">
+                        <div
+                            id="workbench-photo-thumb"
+                            class="workbench-photo-thumb is-empty"
+                        >
+                            <span>1 寸</span>
+                        </div>
+
+                        <div class="photo-control-actions">
+                            <input
+                                id="resume-photo-input"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                hidden
+                            >
+
+                            <div class="photo-btn-row">
+                                <button
+                                    id="upload-resume-photo"
+                                    class="workbench-mini-btn is-primary"
+                                    type="button"
+                                >
+                                    上传照片
+                                </button>
+                                <button
+                                    id="remove-resume-photo"
+                                    class="workbench-mini-btn is-danger"
+                                    type="button"
+                                    hidden
+                                >
+                                    移除
+                                </button>
+                            </div>
+
+                            <div
+                                class="photo-shape-group"
+                                role="group"
+                                aria-label="证件照边框样式"
+                            >
+                                <button
+                                    class="photo-shape-btn is-active"
+                                    type="button"
+                                    data-photo-shape="rounded"
+                                >
+                                    微圆角
+                                </button>
+                                <button
+                                    class="photo-shape-btn"
+                                    type="button"
+                                    data-photo-shape="rect"
+                                >
+                                    直角
+                                </button>
+                            </div>
+
+                            <small class="photo-help">
+                                自动裁为 5:7 证件照比例，AI 审核时自动脱敏
+                            </small>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="workbench-group">
+                    <div class="workbench-group-head">
+                        <h4>模块顺序</h4>
+                        <button
+                            id="reset-section-order"
+                            class="workbench-link-btn"
+                            type="button"
+                        >
+                            恢复默认
+                        </button>
+                    </div>
+
+                    <p class="workbench-hint">
+                        按住左侧 ⠿ 拖拽，或使用上下箭头调整顺序
+                    </p>
+
+                    <ul
+                        id="section-order-list"
+                        class="section-order-list"
+                        aria-label="简历模块排序列表"
+                    ></ul>
+                </section>
+            </aside>
+
+            <div class="resume-preview-body">
+                <div id="resume-preview-loading" class="resume-preview-loading">
+                    正在渲染 A4 排版预览……
+                </div>
+
+                <iframe
+                    id="resume-preview-frame"
+                    class="resume-preview-frame"
+                    title="简历排版实时预览"
+                ></iframe>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script
-    src="{{ url_for('static', path='/js/resumes.js') }}?v=20261109-resume-pagination"
+    src="{{ url_for('static', path='/js/resumes.js') }}?v=20261215-workbench-v1"
 ></script>
 {% endblock %}

@@ -11,11 +11,12 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Query,
     Response,
     UploadFile,
     status,
 )
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,9 +35,11 @@ from app.repositories.resume import (
 )
 from app.schemas.resume import (
     ResumeCreate,
+    ResumePhotoShape,
     ResumeResponse,
     ResumeTailorRequest,
     ResumeTailorResponse,
+    ResumeTemplateName,
     ResumeUpdate,
 )
 from app.core.config import get_settings
@@ -59,6 +62,7 @@ from app.services.resume_tailor import (
     tailor_resume,
 )
 from app.services.resume_html_pdf import (
+    build_resume_html,
     generate_resume_html_pdf,
 )
 from app.services.resume_pdf import ResumePDFError
@@ -267,12 +271,82 @@ async def list_resumes_endpoint(
         for resume in resumes
     ]
 
+def _parse_section_order_query(
+    raw_value: str | None,
+) -> list[str] | None:
+    """Parse comma-separated section names from a query parameter."""
+
+    if raw_value is None:
+        return None
+
+    items = [
+        part.strip()
+        for part in raw_value.split(",")
+        if part.strip()
+    ]
+    return items or None
+
+
+@router.get(
+    "/{resume_id}/preview",
+    response_class=HTMLResponse,
+)
+async def preview_resume_html_endpoint(
+    resume_id: int,
+    template: ResumeTemplateName | None = Query(
+        default=None
+    ),
+    accent_color: str | None = Query(default=None),
+    section_order: str | None = Query(default=None),
+    show_photo: bool | None = Query(default=None),
+    photo_shape: ResumePhotoShape | None = Query(
+        default=None
+    ),
+    session: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """Render an HTML preview of one resume with layout preferences."""
+
+    resume = await get_resume_by_id(
+        session,
+        resume_id,
+    )
+
+    if resume is None:
+        raise HTTPException(
+            status_code=404,
+            detail="简历不存在",
+        )
+
+    try:
+        html = build_resume_html(
+            resume,
+            template=template,
+            accent_color=accent_color,
+            section_order=_parse_section_order_query(
+                section_order
+            ),
+            show_photo=show_photo,
+            photo_shape=photo_shape,
+        )
+
+    except ResumePDFError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
+
+    return HTMLResponse(content=html)
+
+
 @router.get(
     "/{resume_id}/pdf",
     response_class=StreamingResponse,
 )
 async def download_resume_pdf_endpoint(
     resume_id: int,
+    template: ResumeTemplateName | None = Query(
+        default=None
+    ),
     session: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     """Generate and download one resume as a PDF."""
@@ -289,7 +363,10 @@ async def download_resume_pdf_endpoint(
         )
 
     try:
-        pdf_bytes = await generate_resume_html_pdf(resume)
+        pdf_bytes = await generate_resume_html_pdf(
+            resume,
+            template=template,
+        )
 
     except ResumePDFError as exc:
         raise HTTPException(
@@ -327,6 +404,9 @@ async def download_resume_pdf_endpoint(
 )
 async def download_ai_resume_pdf_endpoint(
     resume_id: int,
+    template: ResumeTemplateName | None = Query(
+        default=None
+    ),
     session: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     """Generate an AI-designed and reviewed resume PDF."""
@@ -361,6 +441,7 @@ async def download_ai_resume_pdf_endpoint(
             resume=resume,
             client=client,
             max_iterations=3,
+            template=template,
         )
 
     except ResumeLayoutAgentError as exc:
@@ -416,6 +497,9 @@ async def download_ai_resume_pdf_endpoint(
 )
 async def download_highlighted_resume_pdf_endpoint(
     resume_id: int,
+    template: ResumeTemplateName | None = Query(
+        default=None
+    ),
     session: AsyncSession = Depends(get_db),
 ) -> StreamingResponse:
     """Generate a resume PDF with AI-selected highlights."""
@@ -458,6 +542,7 @@ async def download_highlighted_resume_pdf_endpoint(
             highlight_keywords=(
                 highlight_result.keywords
             ),
+            template=template,
         )
 
     except LLMClientError as exc:

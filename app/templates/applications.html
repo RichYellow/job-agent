@@ -3,28 +3,62 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/applications.css') }}?v=20261105-form-overflow"
+    href="{{ url_for('static', path='css/applications.css') }}?v=20261215-application-polish"
 >
 {% endblock %}
 
 {% block content %}
 <section class="application-page">
-    <section class="application-statistics">
-        <article class="application-stat-card stat-total">
+    <section class="application-statistics" aria-label="投递状态统计与快捷筛选">
+        <article
+            class="application-stat-card stat-total is-active"
+            role="button"
+            tabindex="0"
+            data-stat-status=""
+            aria-pressed="true"
+        >
             <span class="application-stat-icon">全部</span>
             <div><span>全部投递</span><strong id="application-total-count">0</strong></div>
         </article>
-        <article class="application-stat-card stat-planned">
+        <article
+            class="application-stat-card stat-planned"
+            role="button"
+            tabindex="0"
+            data-stat-status="contacting"
+            aria-pressed="false"
+        >
             <span class="application-stat-icon">沟通</span>
             <div><span>沟通中</span><strong id="application-contacting-count">0</strong></div>
         </article>
-        <article class="application-stat-card stat-progress">
+        <article
+            class="application-stat-card stat-progress"
+            role="button"
+            tabindex="0"
+            data-stat-status="interviewing"
+            aria-pressed="false"
+        >
             <span class="application-stat-icon">面试</span>
             <div><span>面试中</span><strong id="application-interviewing-count">0</strong></div>
         </article>
-        <article class="application-stat-card stat-offered">
+        <article
+            class="application-stat-card stat-offered"
+            role="button"
+            tabindex="0"
+            data-stat-status="offered"
+            aria-pressed="false"
+        >
             <span class="application-stat-icon">录用</span>
             <div><span>已录用</span><strong id="application-offered-count">0</strong></div>
+        </article>
+        <article
+            class="application-stat-card stat-rejected"
+            role="button"
+            tabindex="0"
+            data-stat-status="rejected"
+            aria-pressed="false"
+        >
+            <span class="application-stat-icon">拒绝</span>
+            <div><span>已拒绝</span><strong id="application-rejected-count">0</strong></div>
         </article>
     </section>
 
@@ -68,7 +102,6 @@
                         <option value="interviewing">面试中</option>
                         <option value="offered">已录用</option>
                         <option value="rejected">已拒绝</option>
-                        <option value="closed">已结束</option>
                     </select>
                 </label>
 
@@ -94,12 +127,12 @@
                 </div>
 
                 <label class="field">
-                    <span>投递地址</span>
+                    <span>岗位链接</span>
                     <input
                         id="application-url"
                         type="url"
                         maxlength="1000"
-                        placeholder="https://..."
+                        placeholder="自动同步所选岗位链接，也可手动填写 https://..."
                     >
                 </label>
 
@@ -165,7 +198,6 @@
                         <option value="interviewing">面试中</option>
                         <option value="offered">已录用</option>
                         <option value="rejected">已拒绝</option>
-                        <option value="closed">已结束</option>
                     </select>
                 </label>
                 <label class="field">
@@ -176,6 +208,8 @@
                 </label>
             </div>
 
+            <div id="application-list-summary" class="application-list-summary" hidden></div>
+
             <div id="application-list" class="application-list">
                 <div class="loading-state">正在加载投递记录……</div>
             </div>
@@ -185,5 +219,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', path='js/application_ledger.js') }}"></script>
+<script src="{{ url_for('static', path='js/application_ledger.js') }}?v=20261215-application-polish"></script>
 {% endblock %}
