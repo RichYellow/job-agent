@@ -26,6 +26,9 @@ const matchHistoryPagination = document.querySelector(
 const reloadMatchesButton = document.querySelector(
     "#reload-matches"
 );
+const matchSortButtons = Array.from(
+    document.querySelectorAll("[data-match-sort]")
+);
 const matchTabButtons = Array.from(
     document.querySelectorAll("[data-match-tab]")
 );
@@ -43,6 +46,7 @@ const matchHistoryPageSize = 5;
 const matchHistoryState = {
     matches: [],
     page: 1,
+    sort: "latest",
 };
 
 function showMatchMessage(type, message) {
@@ -838,8 +842,40 @@ function renderMatchHistoryPagination(totalPages) {
     `;
 }
 
+function matchTimestamp(match) {
+    const raw = match?.updated_at || match?.created_at || "";
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function getSortedMatches(matches, sortMode = matchHistoryState.sort) {
+    return [...matches].sort((left, right) => {
+        if (sortMode === "score") {
+            const scoreDiff = (right.score ?? -1) - (left.score ?? -1);
+            if (scoreDiff !== 0) {
+                return scoreDiff;
+            }
+            const timeDiff = matchTimestamp(right) - matchTimestamp(left);
+            if (timeDiff !== 0) {
+                return timeDiff;
+            }
+            return (right.id ?? 0) - (left.id ?? 0);
+        }
+        const timeDiff = matchTimestamp(right) - matchTimestamp(left);
+        if (timeDiff !== 0) {
+            return timeDiff;
+        }
+        const scoreDiff = (right.score ?? -1) - (left.score ?? -1);
+        if (scoreDiff !== 0) {
+            return scoreDiff;
+        }
+        return (right.id ?? 0) - (left.id ?? 0);
+    });
+}
+
 function renderMatchHistoryPage(page = matchHistoryState.page) {
-    const total = matchHistoryState.matches.length;
+    const sortedMatches = getSortedMatches(matchHistoryState.matches);
+    const total = sortedMatches.length;
     const totalPages = Math.max(
         1,
         Math.ceil(total / matchHistoryPageSize)
@@ -853,7 +889,7 @@ function renderMatchHistoryPage(page = matchHistoryState.page) {
     const startIndex =
         (matchHistoryState.page - 1)
         * matchHistoryPageSize;
-    const pageItems = matchHistoryState.matches.slice(
+    const pageItems = sortedMatches.slice(
         startIndex,
         startIndex + matchHistoryPageSize
     );
@@ -865,14 +901,23 @@ function renderMatchHistoryPage(page = matchHistoryState.page) {
     renderMatchHistoryPagination(totalPages);
 }
 
-async function loadSelectors() {
-    matchResumeSelect.innerHTML = `
-        <option value="">正在读取简历……</option>
-    `;
+async function loadSelectors({preserveSelection = false} = {}) {
+    const previousResumeId = preserveSelection
+        ? matchResumeSelect.value
+        : "";
+    const previousJobId = preserveSelection
+        ? matchJobSelect.value
+        : "";
 
-    matchJobSelect.innerHTML = `
-        <option value="">正在读取岗位……</option>
-    `;
+    if (!preserveSelection) {
+        matchResumeSelect.innerHTML = `
+            <option value="">正在读取简历……</option>
+        `;
+
+        matchJobSelect.innerHTML = `
+            <option value="">正在读取岗位……</option>
+        `;
+    }
 
     try {
         const [resumeData, jobData] = await Promise.all([
@@ -926,12 +971,12 @@ async function loadSelectors() {
                 .join("")}
         `;
 
-        const selectedResumeId = sessionStorage.getItem(
-            "selectedResumeId"
-        );
-        const selectedJobId = sessionStorage.getItem(
-            "selectedJobId"
-        );
+        const selectedResumeId = preserveSelection
+            ? previousResumeId
+            : sessionStorage.getItem("selectedResumeId");
+        const selectedJobId = preserveSelection
+            ? previousJobId
+            : sessionStorage.getItem("selectedJobId");
 
         if (
             selectedResumeId &&
@@ -955,8 +1000,10 @@ async function loadSelectors() {
             matchJobSelect.value = selectedJobId;
         }
 
-        sessionStorage.removeItem("selectedResumeId");
-        sessionStorage.removeItem("selectedJobId");
+        if (!preserveSelection) {
+            sessionStorage.removeItem("selectedResumeId");
+            sessionStorage.removeItem("selectedJobId");
+        }
 
         if (!resumes.length || !jobs.length) {
             showMatchMessage(
@@ -1074,12 +1121,36 @@ async function analyzeMatch(event) {
     }
 }
 
+async function refreshMatchHistoryWithCatalog() {
+    await loadSelectors({preserveSelection: true});
+    await loadMatchHistory();
+}
+
+function setMatchHistorySort(sortMode) {
+    const nextSort = sortMode === "score" ? "score" : "latest";
+    matchHistoryState.sort = nextSort;
+    matchSortButtons.forEach((button) => {
+        const isActive = button.dataset.matchSort === nextSort;
+        button.classList.toggle("is-active", isActive);
+        button.setAttribute("aria-pressed", String(isActive));
+    });
+    if (matchHistoryState.matches.length) {
+        renderMatchHistoryPage(1);
+    }
+}
+
 matchForm.addEventListener("submit", analyzeMatch);
 
 reloadMatchesButton.addEventListener(
     "click",
-    loadMatchHistory
+    refreshMatchHistoryWithCatalog
 );
+
+matchSortButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+        setMatchHistorySort(button.dataset.matchSort);
+    });
+});
 
 matchHistoryPagination.addEventListener(
     "click",
@@ -1204,7 +1275,7 @@ function openApplicationLedgerPrefill(
     window.location.href = "/ui/applications?" + params.toString();
 }
 
-function activateMatchTab(tabName, {updateUrl = true} = {}) {
+function activateMatchTab(tabName, {updateUrl = true, refresh = true} = {}) {
     const target = tabName === "assistant" ? "assistant" : "library";
     matchTabButtons.forEach((button) => {
         const isActive = button.dataset.matchTab === target;
@@ -1225,8 +1296,11 @@ function activateMatchTab(tabName, {updateUrl = true} = {}) {
         }
         window.history.replaceState({}, "", nextUrl.toString());
     }
+    if (!refresh) {
+        return;
+    }
     if (target === "library") {
-        loadMatchHistory();
+        refreshMatchHistoryWithCatalog();
     } else if (typeof window.refreshBrowserAssistantPanel === "function") {
         window.refreshBrowserAssistantPanel();
     }
@@ -1250,7 +1324,10 @@ matchTabButtons.forEach((button) => {
 });
 
 async function initializeMatchPage() {
-    activateMatchTab(initialMatchTab(), {updateUrl: false});
+    activateMatchTab(initialMatchTab(), {
+        updateUrl: false,
+        refresh: false,
+    });
     await loadSelectors();
     await loadMatchHistory();
 }

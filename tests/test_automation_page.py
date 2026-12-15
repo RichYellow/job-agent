@@ -112,3 +112,22 @@ async def test_job_constraints_panel_exposes_standalone_guidance():
         "当前仅保存配置，暂未参与硬性过滤",
     ):
         assert hint in html
+
+
+async def test_match_history_exposes_latest_and_score_sort_controls():
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        page_response = await client.get("/ui/matches")
+        js_response = await client.get("/static/js/matches.js")
+
+    assert page_response.status_code == 200
+    assert js_response.status_code == 200
+    assert 'data-match-sort="latest"' in page_response.text
+    assert 'data-match-sort="score"' in page_response.text
+    assert "按最新时间" in page_response.text
+    assert "按匹配分" in page_response.text
+    assert 'sort: "latest"' in js_response.text
+    assert "refreshMatchHistoryWithCatalog" in js_response.text
+

@@ -311,6 +311,8 @@ async def handle_browser_event(
                 resume_name_snapshot=resume.resume_name,
                 job_title_snapshot=job.title,
                 job_company_snapshot=job.company,
+                job_source_platform_snapshot=job.source_platform,
+                job_source_url_snapshot=job.source_url,
             )
         await supersede_active_tasks_for_target(
             session,
@@ -480,6 +482,8 @@ async def handle_browser_event(
                 resume_name_snapshot=resume.resume_name,
                 job_title_snapshot=job.title,
                 job_company_snapshot=job.company,
+                job_source_platform_snapshot=job.source_platform,
+                job_source_url_snapshot=job.source_url,
             )
         await supersede_active_tasks_for_target(
             session,

@@ -3,7 +3,7 @@
 {% block page_styles %}
 <link
     rel="stylesheet"
-    href="{{ url_for('static', path='css/matches.css') }}?v=20261215-unified-matching"
+    href="{{ url_for('static', path='css/matches.css') }}?v=20261215-history-sort"
 >
 <link
     rel="stylesheet"
@@ -304,13 +304,40 @@
                     <p>统一汇总库内手动匹配与浏览器插件完成打分的记录</p>
                 </div>
 
-                <button
-                    id="reload-matches"
-                    class="text-button"
-                    type="button"
-                >
-                    刷新记录
-                </button>
+                <div class="match-history-controls">
+                    <div
+                        class="history-sort-group"
+                        role="group"
+                        aria-label="历史分析排序"
+                    >
+                        <button
+                            id="match-sort-latest"
+                            class="history-sort-button is-active"
+                            type="button"
+                            data-match-sort="latest"
+                            aria-pressed="true"
+                        >
+                            按最新时间
+                        </button>
+                        <button
+                            id="match-sort-score"
+                            class="history-sort-button"
+                            type="button"
+                            data-match-sort="score"
+                            aria-pressed="false"
+                        >
+                            按匹配分
+                        </button>
+                    </div>
+
+                    <button
+                        id="reload-matches"
+                        class="text-button"
+                        type="button"
+                    >
+                        刷新记录
+                    </button>
+                </div>
             </div>
 
             <div
@@ -432,5 +459,5 @@
 {% block scripts %}
 <script src="{{ url_for('static', path='js/settings.js') }}"></script>
 <script src="{{ url_for('static', path='js/automation.js') }}?v=20261215-unified-matching"></script>
-<script src="{{ url_for('static', path='/js/matches.js') }}?v=20261215-unified-matching"></script>
+<script src="{{ url_for('static', path='/js/matches.js') }}?v=20261215-history-sort"></script>
 {% endblock %}
