@@ -49,6 +49,8 @@ async def request_log_context(request: Request, call_next):
     with bind_log_context(request_id=request_id):
         response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
+    if request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
 app.include_router(config_router)
