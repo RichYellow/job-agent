@@ -16,7 +16,8 @@
 - **精简 Python 依赖**：重写 `requirements.txt` 仅保留 15 项直接与运行时必需依赖，移除未使用的 `reportlab`、`PyMuPDF`、`opentelemetry-api` 及多余底层传递依赖。
 - **消除高频页空转与占位项**：移除 `/ui/matches` 中隐藏的 `#common-answers` 区域与 `settings.js` 加载（后端 `/api/answer-profile` API 与表结构保留），移除暂未参与硬性过滤的「远程要求」和「发布时间范围」两个占位输入框。
 - **拆解巨石前端与收敛公共工具**：将 `resumes.js` 中的可视化排版工作台拆分为独立模块 `app/static/js/resume_preview.js`（顺带修复 `resumes.js` 中工作经历编辑器重复定义与双事件绑定问题）；在 `app/static/js/common.js` 中统一 `renderPagination`，并将各页重复的 `escape*Html` 全部收敛为全局 `escapeHtml`。
-- **验证基线**：后端 246 项测试全部通过，应用代码语句覆盖率提升至 80.34%；浏览器扩展 37 项测试全部通过；Ruff、Pyright 与全量前端/扩展 JS 语法检查零错误。
+- **修复静态脚本强缓存导致页面加载失败**（`e3cec40`）：为 `base.html` 中的 `common.js` 及 `jobs.html`、`applications.html`、`settings.html` 的页面脚本补齐 `?v=` 缓存破除参数，并在 `app/main.py` 中间件为 `/static/` 响应统一添加 `Cache-Control: no-cache`（配合 ETag 协商），彻底避免重构后浏览器命中过期 `common.js` 导致 `renderPagination` 未定义报错。
+- **验证基线**：后端 246 项测试全部通过，应用代码语句覆盖率提升至 80.34%；浏览器扩展 37 项测试全部通过；Ruff、Pyright 与全量前端/扩展 JS 语法检查零错误；Edge 无头浏览器实测全部 6 个页面均正常加载且零控制台异常。
 
 ## 2026-12-14
 
